@@ -1,57 +1,76 @@
-/* 极客选品 · 首页交互
- * 说明：当前运行环境未开启云服务，商品数据、用户、购物车与优惠券统一保存在浏览器 localStorage。
- * 数据结构与读写都集中在 Store 层，后续切换到云端数据库时只需替换这一层。
+/* 极客选品 · 前端（前后端分离版）
+ * 商品、账号、购物车全部来自 C 后端 API；浏览器只保存登录 token 与优惠券状态。
  */
 
 (function () {
   'use strict';
 
-  // ---------- 工具 ----------
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const money = (n) => '¥' + Number(n).toLocaleString('zh-CN');
+  const API_BASE = String((window.ECOM_CONFIG && window.ECOM_CONFIG.apiBaseUrl) || 'http://127.0.0.1:8080').replace(/\/+$/, '');
+  const TOKEN_KEY = 'geekselect_token_v1';
+  const SESSION_KEY = 'geekselect_session_v1';
+  const COUPON_KEY = 'geekselect_coupons_v1';
 
-  const Store = {
-    keys: {
-      products: 'geekselect_products_v1',
-      users: 'geekselect_users_v1',
-      session: 'geekselect_session_v1',
-      cart: 'geekselect_cart_v1',
-      coupons: 'geekselect_coupons_v1',
-      flashEnd: 'geekselect_flash_end_v1'
-    },
-    read(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-      } catch (e) {
-        return fallback;
-      }
-    },
-    write(key, value) {
-      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 隐私模式下静默降级 */ }
-    },
-    remove(key) {
-      try { localStorage.removeItem(key); } catch (e) { /* noop */ }
-    }
-  };
+  let products = [];
+  let cart = { items: [], total: 0, count: 0 };
+  let currentCategory = 'all';
+  let currentQuery = '';
 
-  function hashPassword(str) {
-    let h = 5381;
-    for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
-    return h.toString(16);
-  }
-
+  /* ---------------------- 基础工具 ---------------------- */
   let toastTimer;
   function toast(message) {
     const el = $('#toast');
     el.textContent = message;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
   }
 
-  // ---------- 数据 ----------
+  function localRead(key, fallback) {
+    try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+    catch (e) { return fallback; }
+  }
+  function localWrite(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* noop */ }
+  }
+  function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function getSession() { return localRead(SESSION_KEY, null); }
+
+  /* ---------------------- API 客户端 ---------------------- */
+  async function api(path, options) {
+    const opts = options || {};
+    const headers = {};
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    if (opts.auth && getToken()) headers['Authorization'] = 'Bearer ' + getToken();
+
+    let res;
+    try {
+      res = await fetch(API_BASE + path, {
+        method: opts.method || 'GET',
+        headers: headers,
+        body: opts.body ? JSON.stringify(opts.body) : undefined
+      });
+    } catch (e) {
+      toast('无法连接后端服务，请检查 config.js 中的 API 地址');
+      throw new Error('无法连接后端服务');
+    }
+
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* 空响应 */ }
+    if (!res.ok) {
+      if (res.status === 401 && opts.auth) {
+        try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(SESSION_KEY); } catch (e) { /* noop */ }
+        updateAuthUI();
+        updateCartBadge();
+      }
+      throw new Error(data.error || ('请求失败（' + res.status + '）'));
+    }
+    return data;
+  }
+
+  /* ---------------------- 分类与商品 ---------------------- */
   const categoryIcons = {
     phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18.5h4"/></svg>',
     audio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.5" y="13" width="4" height="7" rx="2"/><rect x="17.5" y="13" width="4" height="7" rx="2"/></svg>',
@@ -70,45 +89,12 @@
     { id: 'camera', name: '摄影摄像', desc: '影像 · 记录生活', color: '#f1f5f9', ink: '#334155' }
   ];
 
-  const SEED_PRODUCTS = [
-    { id: 'p1', name: '星曜 X7 Pro 智能手机', desc: '2K 高刷屏 · 旗舰三摄 · 5000mAh 大电池', price: 3299, oldPrice: 3699, image: 'assets/product-phone.png', category: 'phone', badge: '热卖', badgeType: 'hot', sales: 2841 },
-    { id: 'p2', name: '静界 ANC 头戴式降噪耳机', desc: '主动降噪 · 40 小时续航 · 空间音频', price: 899, oldPrice: 1099, image: 'assets/product-headphones.png', category: 'audio', badge: '直降 200', badgeType: '', sales: 5320 },
-    { id: 'p3', name: '轻翼 Air 14 超薄笔记本', desc: '1.2kg 轻薄机身 · 2.8K 屏 · 全天续航', price: 5699, oldPrice: 6299, image: 'assets/product-laptop.png', category: 'computer', badge: '新品', badgeType: 'new', sales: 1260 },
-    { id: 'p4', name: '脉动 S2 智能运动手表', desc: '血氧心率监测 · 100+ 运动模式 · 防水', price: 799, oldPrice: 999, image: 'assets/product-watch.png', category: 'wearable', badge: '热卖', badgeType: 'hot', sales: 3672 },
-    { id: 'p5', name: '机械师 K87 无线机械键盘', desc: '客制化轴体 · 三模连接 · RGB 背光', price: 429, oldPrice: 559, image: 'assets/product-keyboard.png', category: 'accessory', badge: '限时价', badgeType: '', sales: 4180 },
-    { id: 'p6', name: '光影 M1 微单相机', desc: '2400 万像素 · 4K 视频 · 五轴防抖', price: 4299, oldPrice: 4699, image: 'assets/product-camera.png', category: 'camera', badge: '新品', badgeType: 'new', sales: 856 },
-    { id: 'p7', name: '星曜 X7 标准版 智能手机', desc: '6.7 英寸护眼屏 · 大电池 · 影像增强', price: 2699, oldPrice: 2999, image: 'assets/product-phone.png', category: 'phone', badge: '直降 300', badgeType: '', sales: 1905 },
-    { id: 'p8', name: '静界 Lite 真无线蓝牙耳机', desc: '轻盈入耳 · 低延迟 · 通话降噪', price: 399, oldPrice: 499, image: 'assets/product-headphones.png', category: 'audio', badge: '新人价', badgeType: '', sales: 6210 }
-  ];
-
   const FLASH_ITEMS = [
     { id: 'p2', progress: 78 },
     { id: 'p5', progress: 64 },
     { id: 'p8', progress: 86 }
   ];
 
-  // 初始化「云端数据表」的本地镜像
-  if (!Store.read(Store.keys.products, null)) Store.write(Store.keys.products, SEED_PRODUCTS);
-  if (!Store.read(Store.keys.users, null)) {
-    Store.write(Store.keys.users, [{
-      id: 'u_demo', account: 'demo', name: '体验用户', phone: '13800000000',
-      password: hashPassword('123456'), createdAt: Date.now()
-    }]);
-  }
-  if (!Store.read(Store.keys.cart, null)) Store.write(Store.keys.cart, []);
-  if (!Store.read(Store.keys.coupons, null)) Store.write(Store.keys.coupons, []);
-  if (!Store.read(Store.keys.flashEnd, null)) Store.write(Store.keys.flashEnd, Date.now() + 8 * 3600 * 1000);
-
-  const getProducts = () => Store.read(Store.keys.products, SEED_PRODUCTS);
-  const getProduct = (id) => getProducts().find((p) => p.id === id);
-  const getSession = () => Store.read(Store.keys.session, null);
-  const getCart = () => Store.read(Store.keys.cart, []);
-  const saveCart = (cart) => Store.write(Store.keys.cart, cart);
-
-  let currentCategory = 'all';
-  let currentQuery = '';
-
-  // ---------- 分类 ----------
   function renderCategories() {
     $('#categoryGrid').innerHTML = CATEGORIES.map((c) => `
       <button class="category-card" data-category="${c.id}">
@@ -118,10 +104,9 @@
       </button>`).join('');
   }
 
-  // ---------- 商品列表 ----------
   function getVisibleProducts() {
     const q = currentQuery.trim().toLowerCase();
-    return getProducts().filter((p) => {
+    return products.filter((p) => {
       const categoryOk = currentCategory === 'all' || p.category === currentCategory;
       const catName = (CATEGORIES.find((c) => c.id === p.category) || {}).name || '';
       const queryOk = !q || (p.name + p.desc + catName).toLowerCase().includes(q);
@@ -131,8 +116,7 @@
 
   function renderProducts() {
     const list = getVisibleProducts();
-    const grid = $('#productGrid');
-    grid.innerHTML = list.map((p) => `
+    $('#productGrid').innerHTML = list.map((p) => `
       <article class="product-card">
         <div class="product-media">
           <img src="${p.image}" alt="${p.name}" loading="lazy">
@@ -155,6 +139,11 @@
     $('#emptyState').classList.toggle('hidden', list.length > 0);
   }
 
+  function showApiError() {
+    $('#productGrid').innerHTML = '<div class="api-error">商品数据加载失败，请确认 C 后端已启动且 config.js 中的 API 地址正确。</div>';
+    $('#flashGrid').innerHTML = '<div class="api-error">活动商品加载失败</div>';
+  }
+
   function setCategory(id) {
     currentCategory = id;
     $$('.filter-chip').forEach((btn) => btn.classList.toggle('active', btn.dataset.category === id));
@@ -162,7 +151,7 @@
     $('#products').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  // ---------- 轮播 ----------
+  /* ---------------------- 轮播与倒计时 ---------------------- */
   function initHero() {
     const slides = $$('.hero-slide');
     const dotsBox = $('#heroDots');
@@ -171,7 +160,6 @@
 
     dotsBox.innerHTML = slides.map((_, i) => `<button type="button" aria-label="第 ${i + 1} 张" data-index="${i}" class="${i === 0 ? 'active' : ''}"></button>`).join('');
     const dots = $$('#heroDots button');
-
     function show(i) {
       index = (i + slides.length) % slides.length;
       slides.forEach((s, n) => s.classList.toggle('active', n === index));
@@ -193,12 +181,11 @@
     start();
   }
 
-  // ---------- 抢购倒计时 ----------
   function initCountdown() {
     const $h = $('#cdHour'), $m = $('#cdMin'), $s = $('#cdSec');
+    let end = Date.now() + 8 * 3600 * 1000;
     function tick() {
-      let end = Store.read(Store.keys.flashEnd, Date.now() + 8 * 3600 * 1000);
-      if (end <= Date.now()) { end = Date.now() + 8 * 3600 * 1000; Store.write(Store.keys.flashEnd, end); }
+      if (end <= Date.now()) end = Date.now() + 8 * 3600 * 1000;
       const left = Math.max(0, end - Date.now());
       const pad = (n) => String(n).padStart(2, '0');
       $h.textContent = pad(Math.floor(left / 3600000));
@@ -211,7 +198,7 @@
 
   function renderFlash() {
     $('#flashGrid').innerHTML = FLASH_ITEMS.map((f) => {
-      const p = getProduct(f.id);
+      const p = products.find((item) => item.id === f.id);
       if (!p) return '';
       return `<div class="flash-item">
         <div class="flash-media"><img src="${p.image}" alt="${p.name}"></div>
@@ -225,29 +212,16 @@
     }).join('');
   }
 
-  // ---------- 购物车 ----------
+  /* ---------------------- 购物车（后端） ---------------------- */
   function updateCartBadge() {
-    const count = getCart().reduce((sum, i) => sum + i.qty, 0);
-    $('#cartCount').textContent = count;
-    $('#drawerCount').textContent = '(' + count + ')';
-  }
-
-  function addToCart(id) {
-    const cart = getCart();
-    const item = cart.find((i) => i.id === id);
-    if (item) item.qty += 1;
-    else cart.push({ id, qty: 1 });
-    saveCart(cart);
-    updateCartBadge();
-    renderCart();
-    toast('已加入购物车');
-    openDrawer();
+    $('#cartCount').textContent = cart.count || 0;
+    $('#drawerCount').textContent = '(' + (cart.count || 0) + ')';
   }
 
   function renderCart() {
-    const cart = getCart();
+    const items = cart.items || [];
     const box = $('#cartItems');
-    if (!cart.length) {
+    if (!items.length) {
       box.innerHTML = `<div class="cart-empty">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2.5 3h2.2l2.2 12.2a2 2 0 0 0 2 1.7h8.6a2 2 0 0 0 2-1.6L21 7H6"/></svg>
         <p>购物车还是空的，去挑选几件好物吧</p>
@@ -256,41 +230,61 @@
       $('#cartTotal').textContent = money(0);
       return;
     }
-    box.innerHTML = cart.map((item) => {
-      const p = getProduct(item.id);
-      if (!p) return '';
-      return `<div class="cart-item">
-        <img src="${p.image}" alt="${p.name}">
+    box.innerHTML = items.map((item) => `
+      <div class="cart-item">
+        <img src="${item.image}" alt="${item.name}">
         <div class="cart-item-info">
-          <h4 title="${p.name}">${p.name}</h4>
-          <span class="price"><small>¥</small>${Number(p.price).toLocaleString('zh-CN')}</span>
+          <h4 title="${item.name}">${item.name}</h4>
+          <span class="price"><small>¥</small>${Number(item.price).toLocaleString('zh-CN')}</span>
           <div class="qty-row">
-            <button class="qty-btn" data-act="minus" data-id="${p.id}" aria-label="减少数量">−</button>
+            <button class="qty-btn" data-act="minus" data-id="${item.id}" aria-label="减少数量">−</button>
             <span class="qty-num">${item.qty}</span>
-            <button class="qty-btn" data-act="plus" data-id="${p.id}" aria-label="增加数量">+</button>
-            <button class="remove-btn" data-act="remove" data-id="${p.id}">移除</button>
+            <button class="qty-btn" data-act="plus" data-id="${item.id}" aria-label="增加数量">+</button>
+            <button class="remove-btn" data-act="remove" data-id="${item.id}">移除</button>
           </div>
         </div>
-      </div>`;
-    }).join('');
-    const total = cart.reduce((sum, item) => {
-      const p = getProduct(item.id);
-      return sum + (p ? p.price * item.qty : 0);
-    }, 0);
-    $('#cartTotal').textContent = money(total);
+      </div>`).join('');
+    $('#cartTotal').textContent = money(cart.total || 0);
   }
 
-  function openDrawer() {
-    renderCart();
-    $('#drawerOverlay').classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-  }
-  function closeDrawer() {
-    $('#drawerOverlay').classList.add('hidden');
-    document.body.style.overflow = '';
+  async function refreshCart(silent) {
+    if (!getToken()) {
+      cart = { items: [], total: 0, count: 0 };
+      updateCartBadge();
+      renderCart();
+      return;
+    }
+    try {
+      cart = await api('/api/cart', { auth: true });
+      updateCartBadge();
+      renderCart();
+    } catch (e) {
+      if (!silent) toast(e.message);
+    }
   }
 
-  // ---------- 登录 / 注册 ----------
+  async function changeCart(id, delta) {
+    if (!getToken()) { toast('请先登录后再操作购物车'); openAuth('login'); return; }
+    try {
+      cart = await api('/api/cart', { method: 'POST', auth: true, body: { id: id, delta: delta } });
+      updateCartBadge();
+      renderCart();
+    } catch (e) { toast(e.message); }
+  }
+
+  async function removeCartItem(id) {
+    try {
+      cart = await api('/api/cart?id=' + encodeURIComponent(id), { method: 'DELETE', auth: true });
+      updateCartBadge();
+      renderCart();
+      toast('已移除商品');
+    } catch (e) { toast(e.message); }
+  }
+
+  function openDrawer() { renderCart(); $('#drawerOverlay').classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+  function closeDrawer() { $('#drawerOverlay').classList.add('hidden'); document.body.style.overflow = ''; }
+
+  /* ---------------------- 登录 / 注册（后端） ---------------------- */
   let authMode = 'login';
 
   function openAuth(mode) {
@@ -304,78 +298,63 @@
     document.body.style.overflow = 'hidden';
     setTimeout(() => $('#authAccount').focus(), 80);
   }
-  function closeAuth() {
-    $('#authOverlay').classList.add('hidden');
-    document.body.style.overflow = '';
-  }
+  function closeAuth() { $('#authOverlay').classList.add('hidden'); document.body.style.overflow = ''; }
 
   function updateAuthUI() {
     const session = getSession();
     $('#loginBtn').classList.toggle('hidden', !!session);
     $('#userMenu').classList.toggle('hidden', !session);
     if (session) {
-      const initial = (session.name || session.account || 'G').slice(0, 1).toUpperCase();
-      $('#userAvatar').textContent = initial;
+      $('#userAvatar').textContent = (session.name || session.account || 'G').slice(0, 1).toUpperCase();
       $('#userName').textContent = session.name || session.account;
       $('#dropdownName').textContent = '你好，' + (session.name || session.account);
       $('#dropdownPhone').textContent = session.phone || '已登录';
     }
   }
 
-  function submitAuth(e) {
+  async function submitAuth(e) {
     e.preventDefault();
     const account = $('#authAccount').value.trim();
     const password = $('#authPassword').value;
     const err = $('#authError');
-    const fail = (msg) => { err.textContent = msg; err.classList.remove('hidden'); };
-
-    if (!account || password.length < 6) return fail('请输入账号与至少 6 位密码');
-    const users = Store.read(Store.keys.users, []);
-
-    if (authMode === 'register') {
-      if (users.some((u) => u.account.toLowerCase() === account.toLowerCase())) return fail('该账号已存在，请直接登录');
-      const user = {
-        id: 'u_' + Date.now(), account, name: account,
-        phone: /^1\d{10}$/.test(account) ? account : '',
-        password: hashPassword(password), createdAt: Date.now()
-      };
-      users.push(user);
-      Store.write(Store.keys.users, users);
-      Store.write(Store.keys.session, { id: user.id, account: user.account, name: user.name, phone: user.phone, loginAt: Date.now() });
+    if (!account || password.length < 6) {
+      err.textContent = '请输入账号与至少 6 位密码';
+      err.classList.remove('hidden');
+      return;
+    }
+    try {
+      const data = await api('/api/auth/' + authMode, { method: 'POST', body: { account: account, password: password } });
+      try {
+        localStorage.setItem(TOKEN_KEY, data.token);
+        localWrite(SESSION_KEY, data.user);
+      } catch (e2) { /* noop */ }
       closeAuth();
       updateAuthUI();
       $('#authForm').reset();
-      toast('注册成功，新人礼包已发放');
-      return;
+      await refreshCart(true);
+      toast(authMode === 'login' ? '登录成功，欢迎回来' : '注册成功，新人礼包已发放');
+    } catch (error) {
+      err.textContent = error.message || '操作失败';
+      err.classList.remove('hidden');
     }
-
-    const user = users.find((u) => u.account.toLowerCase() === account.toLowerCase() && u.password === hashPassword(password));
-    if (!user) return fail('账号或密码不正确');
-    Store.write(Store.keys.session, { id: user.id, account: user.account, name: user.name, phone: user.phone, loginAt: Date.now() });
-    closeAuth();
-    updateAuthUI();
-    $('#authForm').reset();
-    toast('登录成功，欢迎回来');
   }
 
-  // ---------- 事件绑定 ----------
+  /* ---------------------- 事件绑定 ---------------------- */
   function bindEvents() {
-    // 分类卡片
     $('#categoryGrid').addEventListener('click', (e) => {
       const card = e.target.closest('[data-category]');
       if (card) setCategory(card.dataset.category);
     });
-    // 筛选标签
     $('#filterBar').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-category]');
       if (chip) setCategory(chip.dataset.category);
     });
-    // 商品加购
     $('#productGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('.add-cart');
-      if (btn) addToCart(btn.dataset.id);
+      if (!btn) return;
+      if (!getToken()) { toast('请先登录后再加购'); openAuth('login'); return; }
+      changeCart(btn.dataset.id, 1).then(() => openDrawer());
     });
-    // 搜索
     $('#searchInput').addEventListener('input', (e) => {
       currentQuery = e.target.value;
       renderProducts();
@@ -387,64 +366,51 @@
       setCategory('all');
     });
 
-    // 优惠券
     $('#couponGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('.coupon-btn');
       if (!btn || btn.classList.contains('claimed')) return;
-      if (!getSession()) { toast('请先登录后再领取优惠券'); openAuth('login'); return; }
-      const coupons = Store.read(Store.keys.coupons, []);
+      if (!getToken()) { toast('请先登录后再领取优惠券'); openAuth('login'); return; }
+      const coupons = localRead(COUPON_KEY, []);
       const name = btn.dataset.coupon;
-      if (coupons.includes(name)) { btn.textContent = '已领取'; btn.classList.add('claimed'); return; }
-      coupons.push(name);
-      Store.write(Store.keys.coupons, coupons);
+      if (coupons.indexOf(name) === -1) { coupons.push(name); localWrite(COUPON_KEY, coupons); }
       btn.textContent = '已领取';
       btn.classList.add('claimed');
       toast('领取成功，已放入我的优惠券');
     });
     (function markClaimed() {
-      const coupons = Store.read(Store.keys.coupons, []);
+      const coupons = localRead(COUPON_KEY, []);
       $$('.coupon-btn').forEach((btn) => {
-        if (coupons.includes(btn.dataset.coupon)) { btn.textContent = '已领取'; btn.classList.add('claimed'); }
+        if (coupons.indexOf(btn.dataset.coupon) !== -1) { btn.textContent = '已领取'; btn.classList.add('claimed'); }
       });
     })();
 
-    // 购物车
     $('#cartBtn').addEventListener('click', openDrawer);
     $('#drawerClose').addEventListener('click', closeDrawer);
     $('#drawerOverlay').addEventListener('click', (e) => { if (e.target === $('#drawerOverlay')) closeDrawer(); });
     $('#cartItems').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-act]');
-      if (!btn) return;
-      if (btn.dataset.act === 'remove') {
-        saveCart(getCart().filter((i) => i.id !== btn.dataset.id));
-      } else {
-        const cart = getCart();
-        const item = cart.find((i) => i.id === btn.dataset.id);
-        if (!item) return;
-        item.qty += btn.dataset.act === 'plus' ? 1 : -1;
-        if (item.qty <= 0) saveCart(cart.filter((i) => i.id !== btn.dataset.id));
-        else saveCart(cart);
+      if (btn) {
+        if (btn.dataset.act === 'remove') removeCartItem(btn.dataset.id);
+        else changeCart(btn.dataset.id, btn.dataset.act === 'plus' ? 1 : -1);
+        return;
       }
-      updateCartBadge();
-      renderCart();
-    });
-    $('#cartItems').addEventListener('click', (e) => {
       if (e.target.closest('#goShoppingBtn')) closeDrawer();
     });
-    $('#checkoutBtn').addEventListener('click', () => {
-      if (!getCart().length) return toast('购物车还是空的');
-      if (!getSession()) { closeDrawer(); toast('请先登录后再结算'); openAuth('login'); return; }
-      toast('演示站点暂不支持真实支付');
+    $('#checkoutBtn').addEventListener('click', async () => {
+      if (!cart.count) return toast('购物车还是空的');
+      if (!getToken()) { closeDrawer(); toast('请先登录后再结算'); openAuth('login'); return; }
+      try {
+        const data = await api('/api/checkout', { method: 'POST', auth: true });
+        toast(data.message || '演示站点暂不支持真实支付');
+      } catch (e) { toast(e.message); }
     });
 
-    // 登录注册
     $('#loginBtn').addEventListener('click', () => openAuth('login'));
     $('#authClose').addEventListener('click', closeAuth);
     $('#authOverlay').addEventListener('click', (e) => { if (e.target === $('#authOverlay')) closeAuth(); });
     $$('.auth-tabs button').forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.mode)));
     $('#authForm').addEventListener('submit', submitAuth);
 
-    // 用户菜单
     $('#userTrigger').addEventListener('click', (e) => {
       e.stopPropagation();
       const menu = $('#userMenu');
@@ -455,23 +421,23 @@
     $('#userDropdown').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
-      if (btn.dataset.action === 'logout') {
-        Store.remove(Store.keys.session);
-        updateAuthUI();
+      const action = btn.dataset.action;
+      if (action === 'logout') {
+        try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(SESSION_KEY); } catch (e2) { /* noop */ }
+        cart = { items: [], total: 0, count: 0 };
+        updateAuthUI(); updateCartBadge(); renderCart();
         toast('已退出登录');
-      } else if (btn.dataset.action === 'coupons') {
-        toast('已领取 ' + Store.read(Store.keys.coupons, []).length + ' 张优惠券');
+      } else if (action === 'coupons') {
+        toast('已领取 ' + localRead(COUPON_KEY, []).length + ' 张优惠券');
       } else {
         toast('演示站点暂无订单数据');
       }
       $('#userMenu').classList.remove('open');
     });
 
-    // 移动端菜单
     $('#mobileMenuBtn').addEventListener('click', () => $('#mainNav').classList.toggle('open'));
     $$('.main-nav a').forEach((a) => a.addEventListener('click', () => $('#mainNav').classList.remove('open')));
 
-    // 导航栏滚动阴影 + 高亮
     const sections = ['products', 'categories', 'promotions'];
     window.addEventListener('scroll', () => {
       $('#siteHeader').classList.toggle('scrolled', window.scrollY > 12);
@@ -486,22 +452,33 @@
       });
     }, { passive: true });
 
-    // Esc 关闭弹层
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      closeAuth();
-      closeDrawer();
+      closeAuth(); closeDrawer();
       $('#userMenu').classList.remove('open');
     });
   }
 
-  // ---------- 启动 ----------
-  renderCategories();
-  renderProducts();
-  renderFlash();
-  initHero();
-  initCountdown();
-  updateCartBadge();
-  updateAuthUI();
-  bindEvents();
+  /* ---------------------- 启动 ---------------------- */
+  async function init() {
+    renderCategories();
+    initHero();
+    initCountdown();
+    updateAuthUI();
+    updateCartBadge();
+    renderCart();
+    bindEvents();
+
+    try {
+      const data = await api('/api/products');
+      products = data.products || [];
+      renderProducts();
+      renderFlash();
+    } catch (e) {
+      showApiError();
+    }
+    if (getToken()) await refreshCart(true);
+  }
+
+  init();
 })();

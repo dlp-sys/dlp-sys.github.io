@@ -217,6 +217,7 @@ img { display: block; max-width: 100%; }
 .add-cart { width: 100%; height: 38px; border-radius: 9px; border: 1px solid #cbd9f7; background: #fff; color: var(--primary); font-size: 13px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 7px; transition: .2s; }
 .add-cart svg { width: 16px; height: 16px; }
 .add-cart:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+.api-error { grid-column: 1 / -1; padding: 40px 24px; text-align: center; color: #b42318; background: #fff5f4; border: 1px solid #ffd4cf; border-radius: 14px; font-size: 14px; }
 .empty-state { padding: 70px 20px; text-align: center; color: var(--muted); }
 .empty-state svg { width: 42px; height: 42px; margin: 0 auto 12px; color: #c2c8d2; }
 .empty-state p { margin: 0 0 18px; }
