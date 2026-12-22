@@ -69,3 +69,62 @@
 - 状态：hexo generate 通过；commit e2738d2；Deploy to GitHub Pages 工作流 completed / success；文章 URL HTTP 200
 - 网络备注：github.com 直连三次失败（443 超时 / Connection reset），改用 GitHub REST API（Git Data API 建 blob/tree/commit + update ref）推送成功；在本地按 +0000 时区重建同一 commit 对象并 update-ref，保证本地与远程历史一致。曾手动 workflow_dispatch 触发部署，随后 API ref 更新触发的 push 事件延迟到达并因 concurrency 取消手动那次，最终 push 那次 completed/success。
 - 注意：工作区仍有其他项目及内部记录改动，依旧只暂存并提交新文章，未执行 `git add .`。
+
+## 2026-12-07
+- 文章：`blog-src/source/_posts/crazy-lunch-dilemma-2026-12-07.md`
+- 标题：谁懂啊！！！中午吃什么比我调过的所有 BUG 都难！！！我的大脑已经死循环了！！！
+- 题材：生活琐事 / 外卖选择困难与等餐焦虑（与已有嵌入式调试、快递、需求变更、周一早晨、连环会议、年底 flag、打印机、脱发、健身房、GitHub Actions 题材均不重复）
+- 状态：hexo generate 通过；commit 6ecb4c1；push 直连成功（本次无需代理）；Deploy to GitHub Pages 工作流 completed / success；文章 URL HTTP 200
+- 注意：工作区存在 e_commerce_backend/server.c 的无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+
+## 2026-12-10
+- 文章：`blog-src/source/_posts/crazy-office-ac-temperature-2026-12-10.md`
+- 标题：谁懂啊！！！办公室空调被调成北极模式！！！我一个搞温控的工程师冻到当场死机！！！
+- 题材：办公环境吐槽 / 冬季办公室空调温度之争（结合 PID 温控、传感器反馈等嵌入式梗；与已有嵌入式调试、快递、需求变更、周一早晨、连环会议、年底 flag、打印机、脱发、健身房、外卖选择困难、GitHub Actions 题材均不重复）
+- 状态：hexo generate 通过；commit 1558756；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success；文章 URL HTTP 200
+- 注意：工作区仍有 .workbuddy 内部记录及 e_commerce_backend/server.c 的无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+
+## 2026-12-10（第二次触发）
+- 文章：`blog-src/source/_posts/crazy-health-checkup-2026-12-10.md`
+- 标题：谁懂啊！！！体检报告一出我当场宕机！！！各项指标比我写的代码还刺激！！！
+- 题材：年底体检报告 / 健康指标焦虑（结合看门狗、ADC、SPI 时序、git reset 等嵌入式梗；与当日空调温度篇及此前所有题材均不重复）
+- 状态：hexo generate 通过；commit 1e37e0a；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success；文章 URL HTTP 200
+- 注意：同日第二次触发导致当天两篇，题材已特意区分（空调温度 vs 体检报告）。工作区仍有内部记录及 server.c 无关改动，沿用只暂存新文章做法。
+
+## 2026-12-11
+- 文章：`blog-src/source/_posts/crazy-neighbor-noise-2026-12-11.md`
+- 标题：谁懂啊！！！楼上邻居的动静比我板子上的噪声还大！！！我一个搞滤波的直接共振到裂开！！！
+- 题材：生活琐事 / 楼上邻居深夜噪音（结合 RC 低通、NMI 中断、共振等嵌入式梗；与已有全部题材均不重复）
+- 状态：hexo generate 通过（正文约1248字）；commit 4d5ad17；Deploy to GitHub Pages 工作流 completed / success；文章 URL HTTP 200
+- 网络备注：github.com 直连失败（Connection reset / 443 超时），但 curl --resolve 指定 140.82.112.3 返回 200；本地 Python CONNECT 代理（127.0.0.1:18443 → 140.82.112.3:443）+ git -c http.proxy 推送成功，用完已关闭。
+- 注意：工作区仍有 .workbuddy 内部记录及 e_commerce_backend/server.c 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+
+## 2026-12-14
+- 文章：`blog-src/source/_posts/crazy-wechat-message-bomb-2026-12-14.md`
+- 标题：谁懂啊！！！工作群99+未读把我中断嵌套到裂开！！！消息队列当场溢出我人直接宕机！！！
+- 题材：工作吐槽 / 微信工作群 99+ 消息轰炸（结合中断嵌套、消息队列溢出、NMI、看门狗、RC 低通等嵌入式梗；与已有全部题材均不重复）
+- 状态：正文约 1016 中文字；hexo generate 通过；commit 5c30b60；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success；文章 URL HTTP 200
+- 注意：工作区仍有 .workbuddy 内部记录及 e_commerce_backend/server.c 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+
+## 2026-12-18
+- 文章：`blog-src/source/_posts/crazy-friday-release-2026-12-18.md`
+- 标题：谁懂啊！！！周五五点突然通知发版！！！我的周末当场被回滚了！！！
+- 题材：工作吐槽 / 周五下班前临时发版（结合看门狗、NMI、HardFault、volatile、结构体对齐、示波器时序、烧录/灰度/回滚等嵌入式梗；与已有全部题材均不重复）
+- 状态：hexo generate 通过；commit 8a71cb4；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 网络备注：本次 DNS 把 api.github.com 与 github.com 解析到 127.0.0.1/::1，直连 TLS 失败（curl exit 35）。git push 走直连仍成功；API 探测出 140.82.112.5 等 IP 可达，用 curl --resolve api.github.com:443:140.82.112.5 查询工作流成功；文章 URL 用 --resolve dlp-sys.github.io:443:185.199.108.153 验证 200。后续若遇 DNS 被劫持到本地，优先直接 --resolve 到已知 GitHub IP。
+- 注意：工作区仍有 .workbuddy 内部记录及 e_commerce_backend/server.c 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+
+## 2026-12-22
+- 文章：`blog-src/source/_posts/crazy-winter-solstice-2026-12-22.md`
+- 标题：谁懂啊！！！今天冬至天短得像我的需求排期！！！饺子还是汤圆又在我脑子里打起来了！！！
+- 题材：节日感想 / 冬至（一年最短白昼 + 饺子汤圆南北之争，结合 RTC、晶振温漂、PWM 占空比、总线仲裁等嵌入式梗；与已有全部题材均不重复）
+- 状态：正文约 1274 中文字；hexo generate 通过；commit 746a237；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 注意：工作区仍有 .workbuddy 内部记录及 e_commerce_backend/server.c 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+
+## 2026-12-22（第二次触发）
+- 文章：`blog-src/source/_posts/crazy-smart-home-ota-2026-12-22.md`
+- 标题：谁懂啊！！！家里智能设备半夜集体OTA后原地失联！！！我一个嵌入式工程师被自家客厅拉进故障复盘会！！！
+- 题材：生活琐事 / 智能家居设备半夜 OTA 后集体离线（结合灰度发布、签名校验、双分区回滚、看门狗、2.4G 配网等嵌入式梗；与当日冬至篇及此前全部题材均不重复）
+- 状态：正文约 1480 中文字；hexo generate 通过；commit 4ac6900；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 网络备注：DNS 将 github.com 解析为 20.205.243.166 导致直连 443 超时；已知 140.82.112.3 可达，用本地 Python CONNECT 代理（127.0.0.1:18443 → 140.82.112.3:443）+ `git -c http.proxy` 推送成功，用完已关闭。
+- 注意：同日第二次触发，题材与冬至篇明确区分；工作区仍有内部记录及 server.c 无关改动，沿用只暂存新文章做法。
