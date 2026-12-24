@@ -84,4 +84,19 @@
           AND deleted = 0
     </update>
 
+    <!-- 新建场次 / 切换影厅后初始化座位矩阵，继承座位的维修状态 -->
+    <insert id="initSeatsForSchedule">
+        INSERT INTO schedule_seat (schedule_id, hall_id, seat_id, seat_code, status)
+        SELECT #{scheduleId}, s.hall_id, s.id, s.seat_code, s.status
+        FROM seat s
+        WHERE s.hall_id = #{hallId}
+          AND s.deleted = 0
+    </insert>
+
+    <!-- 仅在无订单、无锁/售/退座位时物理删除，避免 uk_schedule_seat 阻碍同场次重建 -->
+    <delete id="deleteByScheduleId">
+        DELETE FROM schedule_seat
+        WHERE schedule_id = #{scheduleId}
+    </delete>
+
 </mapper>

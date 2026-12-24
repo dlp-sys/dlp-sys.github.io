@@ -27,4 +27,7 @@ public class PaymentCallbackDTO implements Serializable {
     /** 支付状态：1-成功，2-失败 */
     @NotNull(message = "支付状态不能为空")
     private Integer payStatus;
+
+    /** 支付渠道：MOCK / ALIPAY_SANDBOX / ALIPAY_MOCK；为空时默认 MOCK */
+    private String payMethod;
 }

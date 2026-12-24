@@ -1,6 +1,12 @@
 <template>
   <div class="auth-page">
+    <div class="auth-deco auth-deco--left" />
+    <div class="auth-deco auth-deco--right" />
     <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark">星幕</span>
+        <span class="brand-sub">MOVIE TICKET</span>
+      </div>
       <h2>账号登录</h2>
       <p class="auth-sub">欢迎回到星幕观影</p>
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="submit">
@@ -10,7 +16,7 @@
         <el-form-item label="密码" prop="password">
           <el-input v-model="form.password" type="password" placeholder="请输入密码" size="large" show-password />
         </el-form-item>
-        <el-button type="danger" size="large" :loading="loading" class="submit-btn" @click="submit">
+        <el-button type="primary" size="large" :loading="loading" class="submit-btn" @click="submit">
           登 录
         </el-button>
       </el-form>
@@ -60,24 +66,35 @@ async function submit() {
 
 <style scoped>
 .auth-page {
+  position: relative;
   min-height: calc(100vh - 120px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overflow: hidden;
 }
+.auth-deco { position: absolute; width: 420px; height: 420px; border-radius: 50%; filter: blur(80px); opacity: 0.35; }
+.auth-deco--left { left: -160px; top: -120px; background: var(--ui-primary); }
+.auth-deco--right { right: -180px; bottom: -160px; background: var(--color-primary-light); }
 .auth-card {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 420px;
-  background: #fff;
-  border-radius: 12px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
   padding: 36px;
-  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--shadow-card);
 }
-.auth-card h2 { margin: 0; font-size: 24px; text-align: center; }
-.auth-sub { margin: 6px 0 24px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.auth-brand { display: flex; align-items: baseline; gap: 10px; justify-content: center; margin-bottom: 18px; }
+.brand-mark { font-size: 26px; font-weight: 800; color: var(--ui-primary); letter-spacing: 2px; }
+.brand-sub { font-size: 10px; letter-spacing: 3px; color: var(--ui-dim); }
+.auth-card h2 { margin: 0; font-size: var(--font-xl); text-align: center; color: var(--ui-text); }
+.auth-sub { margin: 6px 0 24px; text-align: center; color: var(--ui-muted); font-size: var(--font-sm); }
 .submit-btn { width: 100%; }
-.auth-footer { text-align: center; margin-top: 16px; font-size: 13px; color: var(--text-muted); }
-.link { color: var(--brand); font-weight: 600; }
-.demo-tip { margin-top: 20px; font-size: 12px; }
+.auth-footer { text-align: center; margin-top: 16px; font-size: var(--font-sm); color: var(--ui-muted); }
+.link { color: var(--ui-primary); font-weight: 600; }
+.demo-tip { margin-top: 20px; font-size: var(--font-xs); }
 </style>

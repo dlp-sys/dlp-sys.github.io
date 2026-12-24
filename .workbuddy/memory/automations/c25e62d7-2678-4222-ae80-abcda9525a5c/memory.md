@@ -136,3 +136,11 @@
 - 状态：正文约 1278 中文字；hexo generate 通过；commit b969b3f；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
 - 注意：本次工作区干净，仅新增该文章，`git add .` 未引入无关文件。
 
+## 2026-12-24
+- 文章：`blog-src/source/_posts/crazy-christmas-eve-gift-2026-12-24.md`
+- 标题：谁懂啊！！！平安夜全公司逼我交换礼物！！！我抽了三次全抽到自己！！！这随机种子怕不是没播种吧！！！
+- 题材：节日感想 / 平安夜礼物交换与平安果（结合随机种子未播种、GPIO 驱动能力、限流电阻、广播风暴、HardFault 等嵌入式梗；与已有全部题材均不重复）
+- 状态：正文约 1463 中文字；hexo generate 通过；commit 7058b6c；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 网络备注：github.com 直连失败（Connection reset / 443 超时），本地 CONNECT 代理经 140.82.112.3 出现 schannel missing close_notify 与 OpenSSL unexpected EOF；改用 GitHub REST API（Git Data API 建 blob/tree/commit + PATCH ref）推送成功，并在本地重建同一 tree/commit 对象使 HEAD 与远程一致。注意 API 创建的 commit 对象 message 无末尾换行，重建时需精确匹配才能复现 SHA。
+- 注意：工作区存在大量 Java Web 无关改动，沿用只暂存并提交新文章的做法，未执行 `git add .`。
+

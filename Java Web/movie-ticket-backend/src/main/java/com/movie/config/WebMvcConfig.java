@@ -32,7 +32,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
         // 生产环境推荐由 Nginx 反向代理 /api；此处保留后端 CORS 以便本地联调
         registry.addMapping("/**")
                 .allowedOriginPatterns("*")
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .exposedHeaders("Authorization")
                 .allowCredentials(false)

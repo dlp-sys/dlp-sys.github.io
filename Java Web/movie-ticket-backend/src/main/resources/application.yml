@@ -63,6 +63,30 @@ app:
   # 文件上传（海报、轮播图、头像）保存目录
   upload-dir: ./uploads
 
+# 支付宝开放平台沙箱（电脑网站支付 alipay.trade.page.pay）
+# 沙箱控制台 https://open.alipay.com/develop/sandbox/app
+# 已领取：APPID 9021000135609247，商家 PID 2088721031405285
+# 密钥由 deploy/alipay-env.bat 从 deploy/alipay-keys/*.txt 读入环境变量，不写入本文件
+# enabled=false 或密钥未配齐时自动降级为「本地模拟收银台」，无需密钥即可演示完整支付链路
+alipay:
+  enabled: ${ALIPAY_ENABLED:false}
+  app-id: ${ALIPAY_APP_ID:9021000135609247}
+  pid: ${ALIPAY_PID:2088721031405285}
+  private-key: ${ALIPAY_PRIVATE_KEY:}
+  alipay-public-key: ${ALIPAY_PUBLIC_KEY:}
+  gateway-url: https://openapi-sandbox.dl.alipaydev.com/gateway.do
+  # 异步通知必须公网可达；本地无穿透时可用 GET /api/payments/alipay/query/{orderNo} 主动补偿出票
+  notify-url: ${ALIPAY_NOTIFY_URL:http://127.0.0.1:8080/api/payments/alipay/notify}
+  return-url: ${ALIPAY_RETURN_URL:http://127.0.0.1/orders}
+  sign-type: RSA2
+  charset: UTF-8
+  subject-prefix: 星幕观影-电影票
+  # QR_PRECREATE=当面付扫码（站内弹窗二维码，默认）；PAGE_PAY=电脑网站支付降级（跳转外部收银台）
+  pay-mode: ${ALIPAY_PAY_MODE:QR_PRECREATE}
+  # 沙箱买家账号/支付密码仅用于弹窗演示提示，不参与加签验签，留空则前端隐藏
+  buyer-account: ${ALIPAY_BUYER_ACCOUNT:}
+  buyer-password-tip: ${ALIPAY_BUYER_PASSWORD_TIP:}
+
 logging:
   level:
     com.movie: debug

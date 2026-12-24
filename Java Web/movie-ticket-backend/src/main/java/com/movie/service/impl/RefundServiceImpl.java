@@ -132,7 +132,7 @@ public class RefundServiceImpl implements RefundService {
             sysMessageService.send(refund.getUserId(), "退票申请未通过",
                     "订单 " + refund.getOrderNo() + " 的退票申请未通过审核。",
                     3, refund.getOrderNo());
-            return update;
+            return refundRecordMapper.selectById(refundId);
         }
 
         Orders order = ordersMapper.selectOne(Wrappers.<Orders>lambdaQuery()
@@ -176,7 +176,7 @@ public class RefundServiceImpl implements RefundService {
                 3, order.getOrderNo());
         log.info("退票审核通过并完成退款: orderNo={}, refundNo={}, amount={}",
                 order.getOrderNo(), refund.getRefundNo(), refund.getAmount());
-        return update;
+        return refundRecordMapper.selectById(refundId);
     }
 
     @Override

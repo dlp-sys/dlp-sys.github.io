@@ -56,4 +56,14 @@ public interface ScheduleSeatMapper extends BaseMapper<ScheduleSeat> {
                   @Param("expireTime") LocalDateTime expireTime,
                   @Param("orderId") Long orderId,
                   @Param("version") Integer version);
+
+    /**
+     * 按影厅座位表初始化指定场次的座位矩阵（与 sp_init_schedule_seats 口径一致）
+     */
+    int initSeatsForSchedule(@Param("scheduleId") Long scheduleId, @Param("hallId") Long hallId);
+
+    /**
+     * 物理删除指定场次的座位状态行（仅在无订单、无占用座位时调用，避免唯一键阻碍重建）
+     */
+    int deleteByScheduleId(@Param("scheduleId") Long scheduleId);
 }

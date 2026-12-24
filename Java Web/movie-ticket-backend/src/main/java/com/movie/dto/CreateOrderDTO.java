@@ -23,4 +23,7 @@ public class CreateOrderDTO implements Serializable {
 
     @Size(max = 500, message = "备注不能超过 500 个字符")
     private String remark;
+
+    /** 选用的用户优惠券 ID（可选，不传则原价下单） */
+    private Long userCouponId;
 }

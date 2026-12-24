@@ -31,15 +31,23 @@ public class JwtInterceptor implements HandlerInterceptor {
 
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
-    /** 无需登录即可访问的公开接口 */
+    /** 无需登录即可访问的公开接口（不限请求方法） */
     private static final List<String> WHITE_LIST = List.of(
             "/api/auth/login",
             "/api/auth/register",
+            // 支付宝服务器异步通知，无登录态，由 RSA2 验签保证可信
+            "/api/payments/alipay/notify"
+    );
+
+    /** 仅 GET 请求可匿名访问的公开查询接口 */
+    private static final List<String> GET_WHITE_LIST = List.of(
             "/api/movies",
             "/api/movies/**",
             "/api/cinemas",
             "/api/cinemas/**",
             "/api/halls/**",
+            "/api/schedules",
+            "/api/schedules/**",
             "/api/notices/**",
             "/api/banners/**"
     );
@@ -57,7 +65,13 @@ public class JwtInterceptor implements HandlerInterceptor {
             path = path.substring(contextPath.length());
         }
 
-        if (isWhiteListed(path)) {
+        // 放行 CORS 预检请求
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
+
+        if (isWhiteListed(WHITE_LIST, path)
+                || ("GET".equalsIgnoreCase(request.getMethod()) && isWhiteListed(GET_WHITE_LIST, path))) {
             return true;
         }
 
@@ -89,8 +103,8 @@ public class JwtInterceptor implements HandlerInterceptor {
         UserContext.clear();
     }
 
-    private boolean isWhiteListed(String path) {
-        return WHITE_LIST.stream().anyMatch(pattern -> PATH_MATCHER.match(pattern, path));
+    private boolean isWhiteListed(List<String> patterns, String path) {
+        return patterns.stream().anyMatch(pattern -> PATH_MATCHER.match(pattern, path));
     }
 
     private void writeError(HttpServletResponse response, ResultCode resultCode) throws IOException {

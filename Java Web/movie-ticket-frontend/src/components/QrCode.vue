@@ -34,8 +34,8 @@ onMounted(render)
 <style scoped>
 .qrcode-img {
   display: block;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border-light);
   border-radius: 6px;
-  background: #fff;
+  background: var(--bg-card-light);
 }
 </style>

@@ -28,17 +28,65 @@ const routes = [
     meta: { title: '电影详情' }
   },
   {
+    path: '/showtimes',
+    name: 'Showtimes',
+    component: () => import('@/views/Showtimes.vue'),
+    meta: { title: '排片场次' }
+  },
+  {
+    path: '/seat-select/:scheduleId',
+    name: 'SeatSelect',
+    component: () => import('@/views/SeatSelect.vue'),
+    meta: { title: '在线选座', requiresAuth: true }
+  },
+  {
+    path: '/orders',
+    name: 'Orders',
+    component: () => import('@/views/Orders.vue'),
+    meta: { title: '我的订单', requiresAuth: true }
+  },
+  {
+    path: '/orders/:orderNo',
+    name: 'OrderDetail',
+    component: () => import('@/views/OrderDetail.vue'),
+    meta: { title: '订单详情', requiresAuth: true }
+  },
+  {
+    path: '/alipay/cashier',
+    name: 'AlipayCashier',
+    component: () => import('@/views/AlipayCashier.vue'),
+    meta: { title: '支付宝沙箱收银台', requiresAuth: true, hideHeader: true }
+  },
+  {
+    path: '/pay/success',
+    name: 'PaySuccess',
+    component: () => import('@/views/PaySuccess.vue'),
+    meta: { title: '支付成功', requiresAuth: true }
+  },
+  {
     path: '/profile',
     name: 'Profile',
     component: () => import('@/views/Profile.vue'),
     meta: { title: '个人中心', requiresAuth: true }
   },
   {
+    path: '/coupons',
+    name: 'Coupons',
+    component: () => import('@/views/Coupons.vue'),
+    meta: { title: '优惠券中心', requiresAuth: true }
+  },
+  {
+    path: '/favorites',
+    name: 'Favorites',
+    component: () => import('@/views/Favorites.vue'),
+    meta: { title: '我的收藏', requiresAuth: true }
+  },
+  {
     path: '/admin',
     name: 'Admin',
     redirect: '/admin/dashboard',
     component: () => import('@/views/admin/AdminLayout.vue'),
-    meta: { title: '管理后台', requiresAuth: true, requiresAdmin: true },
+    meta: { title: '管理后台', requiresAuth: true, requiresAdmin: true, adminLayout: true },
     children: [
       {
         path: 'dashboard',
@@ -51,6 +99,42 @@ const routes = [
         name: 'AdminUsers',
         component: () => import('@/views/admin/AdminUsers.vue'),
         meta: { title: '用户管理' }
+      },
+      {
+        path: 'orders',
+        name: 'AdminOrders',
+        component: () => import('@/views/admin/AdminOrders.vue'),
+        meta: { title: '订单管理' }
+      },
+      {
+        path: 'refunds',
+        name: 'AdminRefunds',
+        component: () => import('@/views/admin/Refunds.vue'),
+        meta: { title: '退票审核' }
+      },
+      {
+        path: 'coupons',
+        name: 'AdminCoupons',
+        component: () => import('@/views/admin/AdminCoupons.vue'),
+        meta: { title: '优惠券活动' }
+      },
+      {
+        path: 'schedules',
+        name: 'AdminSchedules',
+        component: () => import('@/views/admin/AdminSchedules.vue'),
+        meta: { title: '排片管理' }
+      },
+      {
+        path: 'movies',
+        name: 'AdminMovies',
+        component: () => import('@/views/admin/AdminMovies.vue'),
+        meta: { title: '电影管理' }
+      },
+      {
+        path: 'cinemas',
+        name: 'AdminCinemas',
+        component: () => import('@/views/admin/AdminCinemas.vue'),
+        meta: { title: '影院影厅' }
       }
     ]
   },

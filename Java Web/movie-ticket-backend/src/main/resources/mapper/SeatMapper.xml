@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.movie.mapper.SeatMapper">
+
+    <!-- 新增影厅时同事务批量生成座位矩阵（deleted 由数据库默认值 0 填充） -->
+    <insert id="batchInsertSeats">
+        INSERT INTO seat (hall_id, row_no, column_no, seat_code, seat_type, status) VALUES
+        <foreach collection="list" item="s" separator=",">
+            (#{s.hallId}, #{s.rowNo}, #{s.columnNo}, #{s.seatCode}, #{s.seatType}, #{s.status})
+        </foreach>
+    </insert>
+
+    <!-- 座位矩阵只读预览：显式别名避免依赖驼峰映射配置 -->
+    <select id="selectMatrix" resultType="com.movie.entity.Seat">
+        SELECT id,
+               hall_id    AS hallId,
+               row_no     AS rowNo,
+               column_no  AS columnNo,
+               seat_code  AS seatCode,
+               seat_type  AS seatType,
+               status
+        FROM seat
+        WHERE hall_id = #{hallId}
+          AND deleted = 0
+        ORDER BY row_no, column_no
+    </select>
+
+    <select id="countByHall" resultType="java.lang.Long">
+        SELECT COUNT(1) FROM seat WHERE hall_id = #{hallId} AND deleted = 0
+    </select>
+
+    <!-- 物理删除：仅用于零场次引用的影厅删除，彻底清理避免 uk_hall_row_column 阻碍重建 -->
+    <delete id="physicalDeleteByHall">
+        DELETE FROM seat WHERE hall_id = #{hallId}
+    </delete>
+
+</mapper>

@@ -29,6 +29,14 @@ public class ScheduleVO implements Serializable {
     /** 场次状态：1-售票中，2-已开场（停止售票），3-已结束，4-已取消 */
     private Integer status;
 
+    /** 场次类型：1-普通场，2-首映场，3-IMAX，4-特惠场 */
+    private Integer scheduleType;
+    private String languageVersion;
+    private Integer refundable;
+    private Integer changeable;
+    /** 售票状态：1-售票中，2-停售，3-售罄 */
+    private Integer saleStatus;
+
     private Integer availableSeats;
     private Integer totalSeats;
 }

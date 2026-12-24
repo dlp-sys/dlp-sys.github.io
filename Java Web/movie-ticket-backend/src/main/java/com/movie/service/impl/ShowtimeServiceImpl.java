@@ -83,6 +83,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         vo.setMovieName(movie == null ? null : movie.getName());
         vo.setRowCount(hall == null ? null : hall.getRowCount());
         vo.setColumnCount(hall == null ? null : hall.getColumnCount());
+        vo.setPrice(schedule.getPrice());
         vo.setSeats(scheduleSeatMapper.selectSeatVOs(scheduleId));
         return vo;
     }
@@ -148,7 +149,9 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         if (schedule == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "场次不存在");
         }
+        // 管理端停售（sale_status=2）同样阻止新锁座/下单；存量数据均为 1，无回归
         if (!Integer.valueOf(ScheduleStatusEnum.SELLING.getCode()).equals(schedule.getStatus())
+                || Integer.valueOf(2).equals(schedule.getSaleStatus())
                 || !schedule.getStartTime().isAfter(LocalDateTime.now())) {
             throw new BusinessException(ResultCode.SCHEDULE_NOT_SELLABLE);
         }

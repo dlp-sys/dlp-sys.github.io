@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.movie.common.PageResult;
 import com.movie.dto.CreateOrderDTO;
 import com.movie.entity.Cinema;
+import com.movie.entity.Coupon;
 import com.movie.entity.Hall;
 import com.movie.entity.Movie;
 import com.movie.entity.OrderItem;
@@ -19,6 +20,7 @@ import com.movie.enums.ResultCode;
 import com.movie.enums.SeatStatusEnum;
 import com.movie.exception.BusinessException;
 import com.movie.mapper.CinemaMapper;
+import com.movie.mapper.CouponMapper;
 import com.movie.mapper.HallMapper;
 import com.movie.mapper.MovieMapper;
 import com.movie.mapper.OrderItemMapper;
@@ -28,6 +30,7 @@ import com.movie.mapper.ScheduleMapper;
 import com.movie.mapper.ScheduleSeatMapper;
 import com.movie.mapper.TicketMapper;
 import com.movie.query.PageQuery;
+import com.movie.service.CouponService;
 import com.movie.service.OrderService;
 import com.movie.service.ShowtimeService;
 import com.movie.service.SysMessageService;
@@ -67,6 +70,8 @@ public class OrderServiceImpl implements OrderService {
     private final ShowtimeService showtimeService;
     private final SystemConfigService systemConfigService;
     private final SysMessageService sysMessageService;
+    private final CouponService couponService;
+    private final CouponMapper couponMapper;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -97,14 +102,31 @@ public class OrderServiceImpl implements OrderService {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expireTime = now.plusMinutes(systemConfigService.getInt("order.expire.minutes", 10));
         BigDecimal totalAmount = schedule.getPrice().multiply(BigDecimal.valueOf(seatIds.size()));
+        String orderNo = BusinessNoGenerator.generate("MT");
+
+        // 可选优惠券：同一事务内校验 + CAS 核销，失败抛异常回滚整单；不传 userCouponId 时金额口径与原先完全一致
+        BigDecimal discountAmount = BigDecimal.ZERO;
+        BigDecimal payAmount = totalAmount;
+        Long couponId = null;
+        if (dto.getUserCouponId() != null) {
+            CouponService.AppliedCoupon applied = couponService.applyForOrder(
+                    userId, dto.getUserCouponId(), schedule, seatIds.size(), totalAmount, orderNo, now);
+            discountAmount = applied.discountAmount();
+            payAmount = applied.payAmount();
+            couponId = applied.couponId();
+        }
 
         // 1. 创建订单主表（先取订单 ID 供座位占用使用）
         Orders order = new Orders();
-        order.setOrderNo(BusinessNoGenerator.generate("MT"));
+        order.setOrderNo(orderNo);
         order.setUserId(userId);
         order.setScheduleId(scheduleId);
         order.setTotalAmount(totalAmount);
-        order.setPayAmount(totalAmount);
+        order.setOriginalAmount(totalAmount);
+        order.setCouponId(couponId);
+        order.setUserCouponId(dto.getUserCouponId());
+        order.setDiscountAmount(discountAmount);
+        order.setPayAmount(payAmount);
         order.setRefundAmount(BigDecimal.ZERO);
         order.setOrderStatus(OrderStatusEnum.PENDING_PAY.getCode());
         order.setPayStatus(0);
@@ -231,6 +253,9 @@ public class OrderServiceImpl implements OrderService {
         // 订单关联锁座释放为可选状态
         scheduleSeatMapper.releaseOrderLocks(order.getId());
 
+        // 取消 / 超时退回已核销的优惠券（未用券时受影响行数为 0）
+        couponService.releaseByOrderNo(order.getOrderNo());
+
         sysMessageService.send(order.getUserId(), "订单自动取消",
                 "订单 " + order.getOrderNo() + " 因超时未支付已取消，锁定座位已释放。",
                 1, order.getOrderNo());
@@ -259,8 +284,16 @@ public class OrderServiceImpl implements OrderService {
         vo.setUserId(order.getUserId());
         vo.setScheduleId(order.getScheduleId());
         vo.setTotalAmount(order.getTotalAmount());
+        vo.setOriginalAmount(order.getOriginalAmount() == null ? order.getTotalAmount() : order.getOriginalAmount());
         vo.setPayAmount(order.getPayAmount());
         vo.setRefundAmount(order.getRefundAmount());
+        vo.setDiscountAmount(order.getDiscountAmount() == null ? BigDecimal.ZERO : order.getDiscountAmount());
+        vo.setCouponId(order.getCouponId());
+        vo.setUserCouponId(order.getUserCouponId());
+        if (order.getCouponId() != null) {
+            Coupon coupon = couponMapper.selectById(order.getCouponId());
+            vo.setCouponName(coupon == null ? "优惠券" : coupon.getName());
+        }
         vo.setOrderStatus(order.getOrderStatus());
         vo.setPayStatus(order.getPayStatus());
         vo.setPayTime(order.getPayTime());

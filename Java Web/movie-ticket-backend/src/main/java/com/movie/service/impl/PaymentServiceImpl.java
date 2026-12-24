@@ -25,7 +25,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -113,10 +112,11 @@ public class PaymentServiceImpl implements PaymentService {
             log.info("重复回调，直接幂等返回: orderNo={}", order.getOrderNo());
             return success != null ? success : buildPaymentRecord(order, dto, 1);
         }
-        // 订单超时校验
+        // 订单超时校验（取消操作需独立事务提交，避免随本次支付失败一起回滚）
         if (order.getExpireTime() != null && order.getExpireTime().isBefore(LocalDateTime.now())) {
             log.warn("支付超时，订单自动取消: orderNo={}", order.getOrderNo());
-            orderService.cancelOrderByUser(userId, order.getOrderNo());
+            requiresNewTransactionTemplate.executeWithoutResult(
+                    status -> orderService.cancelOrderByUser(userId, order.getOrderNo()));
             throw new BusinessException(ResultCode.ORDER_EXPIRED);
         }
         if (!Integer.valueOf(OrderStatusEnum.PENDING_PAY.getCode()).equals(order.getOrderStatus())) {
@@ -193,7 +193,8 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setOrderNo(order.getOrderNo());
         payment.setUserId(order.getUserId());
         payment.setAmount(dto.getAmount());
-        payment.setPayMethod("MOCK");
+        payment.setPayMethod(dto.getPayMethod() == null || dto.getPayMethod().isBlank()
+                ? "MOCK" : dto.getPayMethod());
         payment.setPayStatus(payStatus);
         payment.setTransactionNo(dto.getTransactionNo());
         return payment;

@@ -27,8 +27,14 @@ public class OrderVO implements Serializable {
     private LocalDateTime startTime;
     private LocalDateTime endTime;
     private BigDecimal totalAmount;
+    private BigDecimal originalAmount;
     private BigDecimal payAmount;
     private BigDecimal refundAmount;
+    private BigDecimal discountAmount;
+    private Long couponId;
+    private Long userCouponId;
+    /** 优惠券名称（仅用于展示） */
+    private String couponName;
     private Integer orderStatus;
     private Integer payStatus;
     private LocalDateTime payTime;
