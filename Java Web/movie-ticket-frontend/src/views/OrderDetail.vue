@@ -48,6 +48,7 @@
               <el-button type="primary" plain :loading="paying" @click="handlePay">快捷模拟支付</el-button>
               <el-button :loading="cancelling" @click="handleCancel">取消订单</el-button>
             </template>
+            <el-button v-if="order.orderStatus === 2" type="primary" plain @click="router.push(`/changes?orderNo=${order.orderNo}`)">申请改签</el-button>
             <el-button v-if="order.orderStatus === 2" type="warning" @click="refundDialog = true">申请退票</el-button>
             <el-button :loading="querying" @click="refreshAlipayStatus">立即刷新状态</el-button>
           </div>

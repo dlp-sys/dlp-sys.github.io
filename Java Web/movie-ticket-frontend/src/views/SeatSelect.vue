@@ -96,7 +96,7 @@
           <span class="total ui-tabular">{{ amount(payableAmount) }}</span>
         </div>
         <el-button :loading="locking" :disabled="!selectedIds.length" @click="handleLock">临时锁座</el-button>
-        <el-button type="primary" class="ui-btn-lg btn-price" :disabled="selectedIds.length === 0" :loading="submitting" @click="handleCreateOrder">
+        <el-button type="primary" class="ui-btn-lg btn-price" :disabled="selectedIds.length === 0" :loading="submitting" @click="openConfirmOrder">
           确认下单
         </el-button>
       </div>
@@ -132,6 +132,26 @@
         <el-button type="primary" @click="couponDialog = false">完成</el-button>
       </template>
     </el-dialog>
+
+    <!-- 确认订单弹窗：下单前复核影片、座位与应付金额 -->
+    <el-dialog v-model="confirmDialog" title="确认订单" width="min(520px, 92vw)" :close-on-click-modal="false">
+      <div class="confirm-order">
+        <div class="co-movie">
+          <h3>{{ seatMap?.movieName || '电影场次' }}</h3>
+          <p>{{ seatMap?.cinemaName }} · {{ seatMap?.hallName }}</p>
+          <p v-if="route.query.startTime">开场时间：{{ String(route.query.startTime).replace('T', ' ').slice(0, 16) }}</p>
+        </div>
+        <div class="co-row"><span>所选座位</span><b>{{ selectedSeatCodes.join('、') }}（共 {{ selectedIds.length }} 张）</b></div>
+        <div class="co-row"><span>票价</span><span>{{ amount(seatMap?.price) }} × {{ selectedIds.length }}</span></div>
+        <div v-if="selectedCoupon" class="co-row"><span>优惠券</span><span class="co-off">-{{ amount(selectedCoupon.discount) }} · {{ selectedCoupon.name }}</span></div>
+        <div class="co-total"><span>应付金额</span><strong class="ui-tabular">{{ amount(payableAmount) }}</strong></div>
+        <p class="co-tip">提交后请在 15 分钟内完成支付，超时将自动取消订单并释放座位。</p>
+      </div>
+      <template #footer>
+        <el-button @click="confirmDialog = false">再选选</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitCreateOrder">确认并提交订单</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -155,6 +175,13 @@ const locking = ref(false)
 const submitting = ref(false)
 const seatMap = ref(null)
 const selectedIds = ref([])
+const confirmDialog = ref(false)
+const selectedSeatCodes = computed(() =>
+  (seatMap.value?.seats || [])
+    .filter(s => selectedIds.value.includes(s.seatId))
+    .map(s => s.seatCode)
+    .sort()
+)
 const lockExpireAt = ref(null)
 const now = ref(Date.now())
 const zoom = ref(1)
@@ -358,7 +385,12 @@ async function handleLock() {
   }
 }
 
-async function handleCreateOrder() {
+function openConfirmOrder() {
+  if (!selectedIds.value.length) return
+  confirmDialog.value = true
+}
+
+async function submitCreateOrder() {
   submitting.value = true
   try {
     const payload = { scheduleId, seatIds: selectedIds.value }
@@ -426,9 +458,8 @@ onBeforeUnmount(() => {
 .seat.sold {
   background: repeating-linear-gradient(135deg, var(--seat-sold), var(--seat-sold) 4px, #3B475B 4px, #3B475B 7px);
   border-color: var(--seat-sold-text);
-  color: var(--text-muted);
+  color: #CBD5E1;
   cursor: not-allowed;
-  opacity: 0.82;
 }
 .seat.sold::after { content: '×'; position: absolute; bottom: -2px; right: 2px; font-size: 10px; font-weight: 700; }
 .seat.locked::after { content: '锁'; position: absolute; bottom: -2px; right: 1px; font-size: 8px; font-weight: 700; }
@@ -494,6 +525,16 @@ onBeforeUnmount(() => {
 .cd-summary { margin-bottom: var(--space-3); font-size: var(--font-xs); }
 .cd-section-title { margin: var(--space-3) 0 var(--space-2); font-size: var(--font-sm); font-weight: 700; color: var(--ui-text); }
 .cd-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 52vh; overflow-y: auto; padding-right: 2px; }
+
+.confirm-order { display: flex; flex-direction: column; gap: 12px; }
+.co-movie h3 { margin: 0 0 4px; font-size: 17px; color: var(--ui-text); }
+.co-movie p { margin: 2px 0; font-size: 12px; color: var(--ui-muted); }
+.co-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--ui-border); font-size: 13px; color: var(--ui-muted); }
+.co-row b { color: var(--ui-text); }
+.co-off { color: var(--ui-accent); font-weight: 700; }
+.co-total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; border-top: 1px solid var(--ui-border); font-size: 14px; color: var(--ui-text); }
+.co-total strong { font-size: 24px; color: var(--ui-accent); }
+.co-tip { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ui-warning-soft, rgba(245, 158, 11, .12)); color: var(--ui-warning, #FBBF24); font-size: 12px; }
 
 @media (max-width: 768px) {
   .seat-stage { padding: var(--space-4) var(--space-2); }

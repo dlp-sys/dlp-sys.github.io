@@ -89,14 +89,49 @@
         <EmptyState v-else type="empty" title="暂无可售场次" description="该影片近期暂无排片，可稍后再来看看" />
       </section>
 
-      <!-- 规划中（M5）：评分分布、热门评论、分页评论、图片/点赞/回复/举报、发评奖励积分 -->
-      <section class="ui-surface detail-section">
+      <!-- 观众评价：发表、点赞与审核后展示 -->
+      <section id="reviews" class="ui-surface detail-section">
         <div class="ui-section-head">
           <h2 class="ui-section-title">观众评价</h2>
-          <span class="ui-section-sub">movie_review / review_like 已就绪</span>
+          <span class="ui-section-sub">共 {{ reviewTotal }} 条已通过评价</span>
         </div>
-        <EmptyState type="empty" title="评价功能规划中（M5）"
-          description="后续批次将接入星级评分、图文评价、点赞回复、审核与热门评论分页展示" />
+
+        <div v-if="userStore.isLogin" class="review-compose">
+          <div class="rc-head">
+            <span>发表评价</span>
+            <el-rate v-model="reviewForm.rating" :colors="['#F59E0B', '#F59E0B', '#F59E0B']" />
+          </div>
+          <el-input v-model="reviewForm.content" type="textarea" :rows="3" maxlength="500" show-word-limit
+            placeholder="分享你的观影感受（5~500 字），审核通过后展示并奖励 10 积分" />
+          <div class="rc-foot">
+            <span class="ui-section-sub">每位用户每部电影仅可评价一次</span>
+            <el-button type="primary" :loading="submittingReview" @click="submitReview">提交评价</el-button>
+          </div>
+        </div>
+        <div v-else class="review-login-tip">登录后即可发表评价并点赞</div>
+
+        <div v-if="reviews.length" class="review-list">
+          <div v-for="r in reviews" :key="r.id" class="review-item">
+            <div class="ri-avatar">{{ (r.nickname || r.username || '影').charAt(0).toUpperCase() }}</div>
+            <div class="ri-body">
+              <div class="ri-head">
+                <b>{{ r.nickname || r.username || '匿名用户' }}</b>
+                <el-rate :model-value="r.rating" disabled size="small" />
+                <span class="ri-time">{{ fmtReviewTime(r.createTime) }}</span>
+              </div>
+              <p>{{ r.content }}</p>
+              <el-button link size="small" :type="r.likedByMe ? 'primary' : undefined" @click="handleLike(r)">
+                <el-icon><Pointer /></el-icon> 赞 {{ r.likeCount || 0 }}
+              </el-button>
+            </div>
+          </div>
+          <div v-if="reviewTotal > reviewPageSize" class="review-pagination">
+            <el-pagination small background layout="prev, pager, next" :total="reviewTotal"
+              :page-size="reviewPageSize" :current-page="reviewPageNum"
+              @current-change="v => { reviewPageNum = v; loadReviews() }" />
+          </div>
+        </div>
+        <EmptyState v-else-if="!reviewLoading" type="empty" title="暂无评价" description="成为第一个评价这部电影的观众吧" />
       </section>
     </template>
 
@@ -105,12 +140,13 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted } from 'vue'
+import { computed, reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getMovieDetail } from '@/api/movie'
 import { getSchedules } from '@/api/order'
 import { getFavoriteStatus, addFavorite, removeFavorite, addWish, removeWish } from '@/api/favorite'
+import { getReviews, publishReview, toggleReviewLike } from '@/api/review'
 import { useUserStore } from '@/store/user'
 import AppImage from '@/components/AppImage.vue'
 import RatingStars from '@/components/RatingStars.vue'
@@ -124,6 +160,52 @@ const router = useRouter()
 const userStore = useUserStore()
 const loading = ref(false)
 const movie = ref(null)
+const reviews = ref([])
+const reviewTotal = ref(0)
+const reviewPageNum = ref(1)
+const reviewPageSize = ref(5)
+const reviewLoading = ref(false)
+const submittingReview = ref(false)
+const reviewForm = reactive({ rating: 5, content: '' })
+
+function fmtReviewTime(v) {
+  return v ? String(v).replace('T', ' ').slice(0, 16) : '-'
+}
+
+async function loadReviews() {
+  reviewLoading.value = true
+  try {
+    const res = await getReviews({ movieId: route.params.id, pageNum: reviewPageNum.value, pageSize: reviewPageSize.value })
+    reviews.value = res.records || []
+    reviewTotal.value = res.total || 0
+  } finally {
+    reviewLoading.value = false
+  }
+}
+
+async function submitReview() {
+  if (reviewForm.content.trim().length < 5) {
+    ElMessage.warning('评价内容至少需要 5 个字符')
+    return
+  }
+  submittingReview.value = true
+  try {
+    await publishReview({ movieId: Number(route.params.id), rating: reviewForm.rating, content: reviewForm.content.trim() })
+    ElMessage.success('评价已提交，审核通过后展示并奖励 10 积分')
+    reviewForm.content = ''
+    reviewForm.rating = 5
+    await loadReviews()
+  } finally {
+    submittingReview.value = false
+  }
+}
+
+async function handleLike(r) {
+  if (!userStore.isLogin) { ElMessage.warning('请先登录'); return }
+  const res = await toggleReviewLike(r.id, 1)
+  r.likedByMe = res.active
+  r.likeCount = res.likeCount
+}
 const expanded = ref(false)
 const schedules = ref([])
 const scheduleLoading = ref(false)
@@ -155,6 +237,7 @@ async function loadDetail() {
     if (movie.value) {
       await loadSchedules()
       loadFavoriteStatus()
+      loadReviews()
     }
   } catch (e) {
     movie.value = null
@@ -299,6 +382,20 @@ onMounted(loadDetail)
 .qc-seats { font-size: 11px; color: var(--ui-dim); text-align: right; }
 .qc-info { grid-column: 1; font-size: var(--font-xs); color: var(--ui-muted); }
 .qc-price { grid-column: 2; font-size: var(--font-sm); font-weight: 700; color: var(--ui-accent); text-align: right; }
+
+.review-compose { padding: 14px 16px; margin-bottom: 16px; border-radius: var(--radius-sm); background: var(--ui-surface-soft, rgba(99, 102, 241, .06)); border: 1px solid var(--ui-border); }
+.rc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: var(--font-sm); font-weight: 700; color: var(--ui-text); }
+.rc-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; gap: 10px; }
+.review-login-tip { margin-bottom: 16px; font-size: var(--font-xs); color: var(--ui-muted); }
+.review-list { display: flex; flex-direction: column; gap: 12px; }
+.review-item { display: flex; gap: 12px; padding: 14px 0; border-top: 1px solid var(--ui-border); }
+.ri-avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #FFFFFF; background: linear-gradient(135deg, #6366F1, #8B5CF6); }
+.ri-body { flex: 1; min-width: 0; }
+.ri-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ri-head b { font-size: var(--font-sm); color: var(--ui-text); }
+.ri-time { margin-left: auto; font-size: var(--font-xs); color: var(--ui-muted); }
+.ri-body p { margin: 6px 0 8px; font-size: var(--font-sm); color: var(--ui-text); line-height: 1.7; }
+.review-pagination { display: flex; justify-content: center; margin-top: 14px; }
 
 @media (max-width: 768px) {
   .detail-hero { padding: var(--space-4); }

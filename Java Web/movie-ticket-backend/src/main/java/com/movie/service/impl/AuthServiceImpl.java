@@ -15,6 +15,7 @@ import com.movie.exception.BusinessException;
 import com.movie.mapper.SysRoleMapper;
 import com.movie.mapper.SysUserMapper;
 import com.movie.mapper.SysUserRoleMapper;
+import com.movie.security.LoginGuard;
 import com.movie.service.AuthService;
 import com.movie.utils.JwtUtils;
 import com.movie.vo.LoginVO;
@@ -23,6 +24,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.List;
 
@@ -39,19 +43,25 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final JwtProperties jwtProperties;
+    private final LoginGuard loginGuard;
 
     @Override
     public LoginVO login(LoginDTO dto) {
+        String clientIp = clientIp();
+        // 防爆破：先校验是否处于锁定期，再执行 BCrypt 比对，避免锁定后仍被无限速枚举
+        loginGuard.checkAllowed(dto.getUsername(), clientIp);
         SysUser user = userMapper.selectOne(Wrappers.<SysUser>lambdaQuery()
                 .eq(SysUser::getUsername, dto.getUsername())
                 .last("LIMIT 1"));
         // 不区分"用户不存在"与"密码错误"，避免用户名枚举
         if (user == null || !passwordEncoder.matches(dto.getPassword(), user.getPassword())) {
+            loginGuard.recordFailure(dto.getUsername(), clientIp);
             throw new BusinessException(ResultCode.PASSWORD_ERROR);
         }
         if (!Integer.valueOf(1).equals(user.getStatus())) {
             throw new BusinessException(ResultCode.USER_DISABLED);
         }
+        loginGuard.clear(dto.getUsername(), clientIp);
 
         List<String> roles = userRoleMapper.selectRoleCodesByUserId(user.getId());
         String token = jwtUtils.generateToken(user.getId(), user.getUsername(), roles);
@@ -151,6 +161,19 @@ public class AuthServiceImpl implements AuthService {
         update.setGender(dto.getGender());
         userMapper.updateById(update);
         return getProfile(userId);
+    }
+
+    /** 取客户端 IP：Nginx 反向代理时优先读 X-Forwarded-For 首段 */
+    private String clientIp() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes sra) {
+            String forwarded = sra.getRequest().getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                return forwarded.split(",")[0].trim();
+            }
+            return sra.getRequest().getRemoteAddr();
+        }
+        return "unknown";
     }
 
     private SysUser requireUser(Long userId) {

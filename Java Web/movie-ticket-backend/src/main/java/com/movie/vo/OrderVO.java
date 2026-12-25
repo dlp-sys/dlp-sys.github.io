@@ -20,6 +20,7 @@ public class OrderVO implements Serializable {
     private String orderNo;
     private Long userId;
     private Long scheduleId;
+    private Long movieId;
     private String movieName;
     private String posterUrl;
     private String cinemaName;

@@ -17,7 +17,7 @@ export const ADMIN_MENU = [
     group: '用户与会员',
     items: [
       { path: '/admin/users', title: '用户管理', icon: 'User', permission: 'user:list', roles: [], ready: true, batch: 'M3' },
-      { path: '/admin/members', title: '会员与积分', icon: 'Medal', permission: 'member:list', roles: [], ready: false, batch: 'M5' }
+      { path: '/admin/members', title: '会员与积分', icon: 'Medal', permission: 'member:list', roles: [], ready: true, batch: 'B1' }
     ]
   },
   {
@@ -26,7 +26,7 @@ export const ADMIN_MENU = [
       { path: '/admin/movies', title: '电影管理', icon: 'Film', permission: 'movie:list', roles: [], ready: true, batch: 'A1' },
       { path: '/admin/cinemas', title: '影院影厅', icon: 'OfficeBuilding', permission: 'cinema:list', roles: [], ready: true, batch: 'A2' },
       { path: '/admin/schedules', title: '排片管理', icon: 'Calendar', permission: 'schedule:list', roles: [], ready: true, batch: 'M6' },
-      { path: '/admin/seats', title: '座位管理', icon: 'Grid', permission: 'seat:list', roles: [], ready: false, batch: 'M6' }
+      { path: '/admin/seats', title: '座位管理', icon: 'Grid', permission: 'seat:list', roles: [], ready: true, batch: 'A3' }
     ]
   },
   {
@@ -34,23 +34,23 @@ export const ADMIN_MENU = [
     items: [
       { path: '/admin/orders', title: '订单管理', icon: 'Tickets', permission: 'order:list', roles: [], ready: true, batch: 'M6' },
       { path: '/admin/refunds', title: '退票审核', icon: 'RefreshLeft', permission: 'refund:audit', roles: [], ready: true, batch: 'M6' },
-      { path: '/admin/changes', title: '改签记录', icon: 'Sort', permission: 'change:list', roles: [], ready: false, batch: 'M6' }
+      { path: '/admin/changes', title: '改签记录', icon: 'Sort', permission: 'change:list', roles: [], ready: true, batch: 'V2' }
     ]
   },
   {
     group: '营销与内容审核',
     items: [
       { path: '/admin/coupons', title: '优惠券活动', icon: 'Discount', permission: 'coupon:list', roles: [], ready: true, batch: 'M5' },
-      { path: '/admin/messages', title: '消息通知', icon: 'Bell', permission: 'message:list', roles: [], ready: false, batch: 'M5' },
-      { path: '/admin/reviews', title: '评价审核', icon: 'ChatDotRound', permission: 'review:audit', roles: [], ready: false, batch: 'M5' }
+      { path: '/admin/messages', title: '消息通知', icon: 'Bell', permission: 'message:list', roles: [], ready: true, batch: 'B2' },
+      { path: '/admin/reviews', title: '评价审核', icon: 'ChatDotRound', permission: 'review:audit', roles: [], ready: true, batch: 'B3' }
     ]
   },
   {
     group: '系统',
     items: [
-      { path: '/admin/statistics', title: '统计与导出', icon: 'TrendCharts', permission: 'statistics:view', roles: ['ADMIN', 'FINANCE'], ready: false, batch: 'M7' },
-      { path: '/admin/logs', title: '操作日志', icon: 'Document', permission: 'log:list', roles: ['ADMIN'], ready: false, batch: 'M6' },
-      { path: '/admin/settings', title: '权限与配置', icon: 'Setting', permission: 'config:list', roles: ['ADMIN'], ready: false, batch: 'M6' }
+      { path: '/admin/statistics', title: '统计与导出', icon: 'TrendCharts', permission: 'statistics:view', roles: ['ADMIN', 'FINANCE'], ready: true, batch: 'OPS' },
+      { path: '/admin/logs', title: '操作日志', icon: 'Document', permission: 'log:list', roles: ['ADMIN'], ready: true, batch: 'OPS' },
+      { path: '/admin/settings', title: '权限与配置', icon: 'Setting', permission: 'config:list', roles: ['ADMIN'], ready: true, batch: 'OPS' }
     ]
   }
 ]

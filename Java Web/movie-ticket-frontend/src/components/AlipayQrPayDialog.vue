@@ -169,7 +169,7 @@ onBeforeUnmount(stopPolling)
   background: #FFFFFF; border: 1px solid #26324A; border-radius: 12px;
 }
 .qr-frame :deep(.qrcode-img) { background: #FFFFFF; border: none; border-radius: 0; }
-.qr-empty { color: #64748B; font-size: 13px; text-align: center; line-height: 1.7; }
+.qr-empty { color: #94A3B8; font-size: 13px; text-align: center; line-height: 1.7; }
 .qr-hint { margin: 16px 0 0; font-size: 13px; color: #C7D2E1; text-align: center; line-height: 1.7; }
 .qr-buyer {
   width: 100%; margin-top: 14px; padding: 10px 14px;

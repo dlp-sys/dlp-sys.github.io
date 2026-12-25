@@ -34,8 +34,8 @@
   --text-disabled: #64748B;
   --text-primary-light: #0F172A;
   --text-secondary-light: #475569;
-  --text-muted-light: #94A3B8;
-  --text-disabled-light: #CBD5E1;
+  --text-muted-light: #475569;
+  --text-disabled-light: #64748B;
   /* 深色主题显式别名（避免与 index.css 浅色兼容别名冲突） */
   --text-secondary-dark: #CBD5E1;
   --text-muted-dark: #94A3B8;
@@ -66,6 +66,12 @@
   --color-price-bg: #FEF3C7;
   --color-price-text: #92400E;
 
+  /* ---------- 填充型状态标签底色（白字需 ≥4.5:1，故比语义色更深） ---------- */
+  --color-success-strong: #15803D;
+  --color-warning-strong: #C2410C;
+  --color-danger-strong: #B91C1C;
+  --color-info-strong: #0369A1;
+
   /* ---------- 座位状态色 ---------- */
   /* 填充色遵循 V1.0 色板；座位编号文字在同色系内加深以达 WCAG AA ≥ 4.5:1 */
   --seat-available: #38BDF8;
@@ -73,9 +79,9 @@
   --seat-selected: #4F46E5;
   --seat-selected-text: #FFFFFF;
   --seat-sold: #475569;
-  --seat-sold-text: #64748B;
+  --seat-sold-text: #CBD5E1;
   --seat-unavailable: #334155;
-  --seat-unavailable-text: #64748B;
+  --seat-unavailable-text: #CBD5E1;
   --seat-vip: #F59E0B;
   --seat-vip-text: #451A03;
   --seat-couple: #EC4899;
@@ -167,8 +173,9 @@ body[data-theme='cinema'] {
   --el-text-color-primary: var(--text-primary);
   --el-text-color-regular: var(--text-secondary);
   --el-text-color-secondary: var(--text-muted);
-  --el-text-color-placeholder: var(--text-disabled);
-  --el-text-color-disabled: var(--text-disabled);
+  /* 弱化/禁用文字提亮到 #94A3B8：#64748B 在深底仅 3.75:1，不满足 AA */
+  --el-text-color-placeholder: #94A3B8;
+  --el-text-color-disabled: #94A3B8;
   --el-border-color: var(--border-dark);
   --el-border-color-light: var(--border-dark);
   --el-border-color-lighter: #293548;

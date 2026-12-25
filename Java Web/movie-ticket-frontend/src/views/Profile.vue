@@ -11,7 +11,7 @@
       <div class="uc-info">
         <h2>{{ displayName }}</h2>
         <p class="ui-text-muted">@{{ userStore.userInfo?.username || '-' }} · {{ maskPhone(userStore.userInfo?.phone) }}</p>
-        <p class="ui-text-dim">注册于 {{ date(userStore.userInfo?.createTime) }} · 会员等级 / 成长值 · 规划中（M5）</p>
+        <p class="ui-text-dim">注册于 {{ date(userStore.userInfo?.createTime) }} · {{ memberInfo.levelName || '普通会员' }} · 成长值 {{ memberInfo.growthValue }} · 积分 {{ memberInfo.balance }}</p>
       </div>
       <div class="uc-actions">
         <el-button class="ui-btn-md" @click="router.push('/orders')">我的订单</el-button>
@@ -36,7 +36,7 @@
       </div>
       <div class="planned-grid">
         <div v-for="p in rightsItems" :key="p.title" class="planned-card" :class="{ 'is-ready': p.ready }"
-          @click="p.ready && router.push(p.to)">
+          @click="p.ready && (p.openMember ? openMemberDialog(p.openMember) : router.push(p.to))">
           <div class="pc-icon"><el-icon :size="20"><component :is="p.icon" /></el-icon></div>
           <div class="pc-body">
             <b>{{ p.title }}</b>
@@ -99,6 +99,24 @@
         </section>
       </div>
     </div>
+
+    <!-- 会员等级与积分明细（点击账户权益卡片打开，不新增页面模块） -->
+    <el-dialog class="pf-dialog" v-model="memberDialogVisible" :title="memberDialogTab === 'level' ? '会员等级与权益' : '积分与积分流水'" width="min(640px, 92vw)">
+      <div class="member-summary">
+        <div><span>当前等级</span><b>{{ memberInfo.levelName || '普通会员' }}</b></div>
+        <div><span>购票折扣</span><b>{{ memberInfo.discountRate == null ? '-' : `${memberInfo.discountRate} 折` }}</b></div>
+        <div><span>成长值</span><b>{{ memberInfo.growthValue }}</b></div>
+        <div><span>可用积分</span><b class="member-points">{{ memberInfo.balance }}</b></div>
+      </div>
+      <p v-if="memberDialogTab === 'level'" class="member-benefits">{{ memberInfo.benefits || '持续购票累计成长值可解锁更高等级与专属权益' }}</p>
+      <el-table v-else :data="memberInfo.recentRecords || []" border size="small" empty-text="暂无积分流水">
+        <el-table-column prop="createTime" label="时间" width="165" :formatter="(v) => v ? String(v).replace('T', ' ').slice(0, 19) : '-'" />
+        <el-table-column prop="changeType" label="类型" width="90" :formatter="(v) => ({ 1: '获取', 2: '消耗', 3: '过期', 4: '退款扣回' }[v] || '-')" />
+        <el-table-column prop="changeValue" label="变动" width="90" align="right" />
+        <el-table-column prop="balanceAfter" label="余额" width="90" align="right" />
+        <el-table-column prop="remark" label="说明" min-width="150" show-overflow-tooltip />
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -111,6 +129,8 @@ import { updateProfileApi, changePasswordApi } from '@/api/auth'
 import { getOrders } from '@/api/order'
 import { getMyCoupons } from '@/api/coupon'
 import { getFavorites, getWishes } from '@/api/favorite'
+import { getMyMember } from '@/api/member'
+import { getMyUnreadCount } from '@/api/message'
 import PageHeader from '@/components/PageHeader.vue'
 import AppImage from '@/components/AppImage.vue'
 import { amount, date, maskPhone } from '@/utils/format'
@@ -125,6 +145,16 @@ const orderStats = reactive({ total: 0, paid: 0, pending: 0, spent: 0 })
 const couponCount = ref(0)
 const favoriteCount = ref(0)
 const wishCount = ref(0)
+const unreadMessages = ref(0)
+const memberInfo = reactive({ levelName: '', discountRate: null, benefits: '', growthValue: 0, balance: 0, recentRecords: [] })
+const memberDialogVisible = ref(false)
+const memberDialogTab = ref('level')
+
+function openMemberDialog(tab) {
+  memberDialogTab.value = tab
+  memberDialogVisible.value = true
+  loadMember()
+}
 
 const profileForm = reactive({ nickname: '', phone: '', email: '', gender: 0 })
 const pwdForm = reactive({ oldPassword: '', newPassword: '' })
@@ -177,21 +207,46 @@ const rightsItems = computed(() => [
     to: '/favorites',
     tag: `收藏 ${favoriteCount.value} · 想看 ${wishCount.value}`
   },
-  { title: '会员等级与权益', desc: '普通 / 银卡 / 金卡，折扣、优先购票、退票手续费减免', icon: 'Medal', ready: false, to: '', tag: '规划中' },
-  { title: '积分与积分流水', desc: '支付得积分、积分抵扣、退款扣回与过期记录', icon: 'Coin', ready: false, to: '', tag: '规划中' },
-  { title: '消息中心', desc: '支付 / 出票 / 退票 / 开场提醒与未读数量', icon: 'Bell', ready: false, to: '', tag: '规划中' }
+  {
+    title: '会员等级与权益',
+    desc: '普通 / 银卡 / 金卡，折扣、优先购票、退票手续费减免',
+    icon: 'Medal', ready: true, openMember: 'level', to: '',
+    tag: memberInfo.levelName || '普通会员'
+  },
+  {
+    title: '积分与积分流水',
+    desc: '支付得积分、积分抵扣、退款扣回与过期记录',
+    icon: 'Coin', ready: true, openMember: 'points', to: '',
+    tag: `积分 ${memberInfo.balance}`
+  },
+  {
+    title: '消息中心',
+    desc: '支付 / 出票 / 退票 / 开场提醒与未读数量',
+    icon: 'Bell', ready: true, to: '/messages',
+    tag: unreadMessages.value ? `未读 ${unreadMessages.value}` : '查看消息'
+  }
 ])
+
+async function loadMember() {
+  try {
+    Object.assign(memberInfo, await getMyMember())
+  } catch (e) {
+    // 会员信息加载失败不阻断个人中心主流程
+  }
+}
 
 async function loadRights() {
   try {
-    const [unusedCoupons, favPage, wishPage] = await Promise.all([
+    const [unusedCoupons, favPage, wishPage, unreadRes] = await Promise.all([
       getMyCoupons(0),
       getFavorites({ pageNum: 1, pageSize: 1 }),
-      getWishes({ pageNum: 1, pageSize: 1 })
+      getWishes({ pageNum: 1, pageSize: 1 }),
+      getMyUnreadCount()
     ])
     couponCount.value = (unusedCoupons || []).length
     favoriteCount.value = favPage?.total || 0
     wishCount.value = wishPage?.total || 0
+    unreadMessages.value = unreadRes?.unreadCount || 0
   } catch (e) {
     // 权益统计失败不影响个人中心主流程
   }
@@ -261,6 +316,7 @@ onMounted(async () => {
   }
   loadOrderStats()
   loadRights()
+  loadMember()
 })
 </script>
 
@@ -590,4 +646,34 @@ body[data-theme='cinema']:has(.profile-page) .ui-bottom-nav {
   border-top-color: #26324A;
 }
 body[data-theme='cinema']:has(.profile-page) .ui-bottom-nav-item.is-active { color: #818CF8; }
+body[data-theme='cinema'] .pf-dialog.el-dialog {
+  --el-dialog-bg-color: #141D2F;
+  --el-text-color-primary: #F8FAFC;
+  --el-text-color-regular: #C7D2E1;
+  --el-border-color: #26324A;
+  --el-fill-color-blank: #101827;
+  --el-table-bg-color: #101827;
+  --el-table-tr-bg-color: #101827;
+  --el-table-header-bg-color: #1B2540;
+  --el-table-border-color: #26324A;
+  --el-table-text-color: #F8FAFC;
+  --el-table-header-text-color: #C7D2E1;
+  --el-table-row-hover-bg-color: #232A4D;
+  background: #141D2F;
+  border: 1px solid #26324A;
+}
+body[data-theme='cinema'] .pf-dialog .member-summary {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px;
+}
+body[data-theme='cinema'] .pf-dialog .member-summary > div {
+  padding: 12px; border-radius: 10px; background: #101827; border: 1px solid #26324A;
+  display: flex; flex-direction: column; gap: 4px;
+}
+body[data-theme='cinema'] .pf-dialog .member-summary span { font-size: 12px; color: #8FA0B8; }
+body[data-theme='cinema'] .pf-dialog .member-summary b { font-size: 17px; color: #F8FAFC; }
+body[data-theme='cinema'] .pf-dialog .member-points { color: #FBBF24 !important; }
+body[data-theme='cinema'] .pf-dialog .member-benefits {
+  margin: 0; padding: 12px 14px; border-radius: 10px; background: #3A2A12;
+  border: 1px solid #6B4A1D; color: #FBBF24; font-size: 13px; line-height: 1.7;
+}
 </style>

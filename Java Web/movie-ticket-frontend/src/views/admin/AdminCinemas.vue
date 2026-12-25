@@ -270,7 +270,10 @@
         <span><i class="legend-dot seat-couple" />情侣座</span>
         <span><i class="legend-dot seat-vip" />VIP 座</span>
         <span><i class="legend-dot seat-repair" />维修/不可售</span>
-        <span class="cell-sub">只读预览，批量生成与维修切换将在「座位管理」中提供</span>
+        <span class="cell-sub">只读预览，类型与维修状态可在座位管理中维护</span>
+        <el-button v-if="matrixHall" link type="primary" class="matrix-link" @click="goSeats(matrixHall.id)">
+          前往座位管理<el-icon><ArrowRight /></el-icon>
+        </el-button>
       </div>
     </el-dialog>
   </div>
@@ -278,6 +281,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import AdminTable from '@/components/admin/AdminTable.vue'
@@ -289,7 +293,13 @@ import {
   patchAdminHallStatus, deleteAdminHall
 } from '@/api/admin'
 
+const router = useRouter()
 const activeTab = ref('cinemas')
+
+function goSeats(hallId) {
+  matrixVisible.value = false
+  router.push({ path: '/admin/seats', query: { hallId } })
+}
 
 const cinemaColumns = [
   { prop: 'name', label: '影院名称', minWidth: 210, required: true },
@@ -652,5 +662,6 @@ onMounted(() => {
 .seat-vip { background: var(--color-price, #F59E0B); color: #451A03; }
 .seat-repair { background: #334155; color: #F8FAFC; }
 .matrix-legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--admin-text); margin-top: 10px; }
+.matrix-link { margin-left: auto; font-weight: 700; }
 .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 </style>

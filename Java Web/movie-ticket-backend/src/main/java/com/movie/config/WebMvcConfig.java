@@ -1,5 +1,6 @@
 package com.movie.config;
 
+import com.movie.interceptor.DocAccessInterceptor;
 import com.movie.interceptor.JwtInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +18,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final JwtInterceptor jwtInterceptor;
+    private final DocAccessInterceptor docAccessInterceptor;
 
     @Value("${app.upload-dir:./uploads}")
     private String uploadDir;
@@ -25,6 +27,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         // 仅拦截 /api/**；登录白名单由 JwtInterceptor 内部判断
         registry.addInterceptor(jwtInterceptor).addPathPatterns("/api/**");
+        // 接口文档位于根路径，不在 /api/** 内，单独加访问保护，避免匿名读取全部接口与 DTO 结构
+        registry.addInterceptor(docAccessInterceptor)
+                .addPathPatterns("/doc.html", "/swagger-ui.html", "/swagger-ui/**",
+                        "/v3/api-docs", "/v3/api-docs/**", "/swagger-resources/**", "/webjars/**");
     }
 
     @Override

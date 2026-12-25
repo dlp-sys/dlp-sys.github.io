@@ -503,3 +503,56 @@ body[data-theme='cinema'] .ui-surface { --text-muted: var(--ui-muted); }
   .ui-section-head { margin-bottom: var(--space-3); }
   .ui-section-sub { display: none; }
 }
+
+/* ==========================================================================
+   WCAG 2.1 AA 配色修复（依据《UI 配色用户友好性评测报告》/ contrast.json）
+   作用域限定在深色影院主题与管理端；个人中心 .profile-page 自带就近变量，不受影响
+   ========================================================================== */
+
+/* 1) 深色弱化/禁用文字：#64748B 在 #0F172A 仅 3.75:1 → 提亮到 #94A3B8（6.96 / 5.71） */
+body[data-theme='cinema'] { --ui-disabled: #94A3B8; }
+
+/* 2) 导航统一品牌色：选中项由 Element 蓝 #409EFF 改为 #818CF8（5.98:1），
+      并在 .nav-menu 上重定义 --el-menu-*（Element Plus 在 :root 已解析为浅色，body 层覆盖无效） */
+.nav-menu {
+  --el-menu-bg-color: transparent;
+  --el-menu-hover-bg-color: rgba(99, 102, 241, 0.16);
+  --el-menu-text-color: #CBD5E1;
+  --el-menu-hover-text-color: #F8FAFC;
+  --el-menu-active-color: #818CF8;
+  --el-menu-border-color: transparent;
+  background-color: transparent;
+}
+body[data-theme='cinema'] .el-menu--horizontal > .el-menu-item.is-active {
+  color: #818CF8;
+  border-bottom-color: var(--ui-primary);
+}
+
+/* 3) 填充型状态标签：白字在中饱和底色上仅 2.28~3.76:1 → 底色加深至白字 ≥4.5:1
+      （只覆盖标签组件变量，不改变语义色在深色背景上的文字对比） */
+.el-tag--dark.el-tag--success {
+  --el-tag-bg-color: var(--color-success-strong);
+  --el-tag-border-color: var(--color-success-strong);
+  --el-tag-hover-color: #166534;
+}
+.el-tag--dark.el-tag--warning {
+  --el-tag-bg-color: var(--color-warning-strong);
+  --el-tag-border-color: var(--color-warning-strong);
+  --el-tag-hover-color: #9A3412;
+}
+.el-tag--dark.el-tag--danger,
+.el-tag--dark.el-tag--error {
+  --el-tag-bg-color: var(--color-danger-strong);
+  --el-tag-border-color: var(--color-danger-strong);
+  --el-tag-hover-color: #991B1B;
+}
+.el-tag--dark.el-tag--info {
+  --el-tag-bg-color: var(--color-info-strong);
+  --el-tag-border-color: var(--color-info-strong);
+  --el-tag-hover-color: #075985;
+}
+
+/* 4) 公告正文与图片加载失败 alt 占位：显式锁定安全色，避免依赖可被主题覆盖的别名 */
+body[data-theme='cinema'] .notice-bar,
+body[data-theme='cinema'] .notice-text,
+body[data-theme='cinema'] .app-image__alt { color: #CBD5E1; }

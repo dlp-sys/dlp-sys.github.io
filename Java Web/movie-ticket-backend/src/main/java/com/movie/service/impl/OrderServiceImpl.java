@@ -305,6 +305,7 @@ public class OrderServiceImpl implements OrderService {
 
         Schedule schedule = scheduleMapper.selectById(order.getScheduleId());
         if (schedule != null) {
+            vo.setMovieId(schedule.getMovieId());
             vo.setStartTime(schedule.getStartTime());
             vo.setEndTime(schedule.getEndTime());
             Movie movie = movieMapper.selectById(schedule.getMovieId());

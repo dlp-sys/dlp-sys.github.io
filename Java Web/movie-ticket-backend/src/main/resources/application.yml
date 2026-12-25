@@ -59,6 +59,20 @@ springdoc:
   api-docs:
     path: /v3/api-docs
 
+# 安全加固：登录防爆破与接口文档访问保护（均可用环境变量覆盖）
+security:
+  login:
+    enabled: ${LOGIN_PROTECTION_ENABLED:true}
+    max-attempts: 5
+    lock-seconds: 60
+    max-lock-seconds: 900
+    window-seconds: 300
+  doc:
+    enabled: ${DOC_PROTECTION_ENABLED:true}
+    # 生产环境务必通过 DOC_USER / DOC_PASSWORD 覆盖默认演示凭证
+    username: ${DOC_USER:docadmin}
+    password: ${DOC_PASSWORD:movie2026}
+
 app:
   # 文件上传（海报、轮播图、头像）保存目录
   upload-dir: ./uploads

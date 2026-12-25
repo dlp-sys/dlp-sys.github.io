@@ -82,6 +82,18 @@ const routes = [
     meta: { title: '我的收藏', requiresAuth: true }
   },
   {
+    path: '/messages',
+    name: 'Messages',
+    component: () => import('@/views/Messages.vue'),
+    meta: { title: '消息中心', requiresAuth: true }
+  },
+  {
+    path: '/changes',
+    name: 'Changes',
+    component: () => import('@/views/Changes.vue'),
+    meta: { title: '订单改签', requiresAuth: true }
+  },
+  {
     path: '/admin',
     name: 'Admin',
     redirect: '/admin/dashboard',
@@ -135,6 +147,54 @@ const routes = [
         name: 'AdminCinemas',
         component: () => import('@/views/admin/AdminCinemas.vue'),
         meta: { title: '影院影厅' }
+      },
+      {
+        path: 'seats',
+        name: 'AdminSeats',
+        component: () => import('@/views/admin/AdminSeats.vue'),
+        meta: { title: '座位管理' }
+      },
+      {
+        path: 'members',
+        name: 'AdminMembers',
+        component: () => import('@/views/admin/AdminMembers.vue'),
+        meta: { title: '会员与积分' }
+      },
+      {
+        path: 'messages',
+        name: 'AdminMessages',
+        component: () => import('@/views/admin/AdminMessages.vue'),
+        meta: { title: '消息通知' }
+      },
+      {
+        path: 'reviews',
+        name: 'AdminReviews',
+        component: () => import('@/views/admin/AdminReviews.vue'),
+        meta: { title: '评价审核' }
+      },
+      {
+        path: 'changes',
+        name: 'AdminChanges',
+        component: () => import('@/views/admin/AdminChanges.vue'),
+        meta: { title: '改签记录' }
+      },
+      {
+        path: 'logs',
+        name: 'AdminLogs',
+        component: () => import('@/views/admin/AdminLogs.vue'),
+        meta: { title: '操作日志' }
+      },
+      {
+        path: 'statistics',
+        name: 'AdminStatistics',
+        component: () => import('@/views/admin/AdminStatistics.vue'),
+        meta: { title: '统计与导出' }
+      },
+      {
+        path: 'settings',
+        name: 'AdminSettings',
+        component: () => import('@/views/admin/AdminSettings.vue'),
+        meta: { title: '权限与配置' }
       }
     ]
   },
@@ -149,7 +209,22 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 })
+  scrollBehavior(to) {
+    if (to.hash) {
+      return new Promise(resolve => {
+        setTimeout(() => {
+          const el = document.getElementById(to.hash.slice(1))
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            resolve(false)
+          } else {
+            resolve({ top: 0 })
+          }
+        }, 350)
+      })
+    }
+    return { top: 0 }
+  }
 })
 
 router.beforeEach(async (to) => {

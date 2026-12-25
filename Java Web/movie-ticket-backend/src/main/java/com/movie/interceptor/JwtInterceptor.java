@@ -49,7 +49,9 @@ public class JwtInterceptor implements HandlerInterceptor {
             "/api/schedules",
             "/api/schedules/**",
             "/api/notices/**",
-            "/api/banners/**"
+            "/api/banners/**",
+            // 已审核评价公开可见（/api/reviews/mine 与写操作仍需登录）
+            "/api/reviews"
     );
 
     private final JwtUtils jwtUtils;

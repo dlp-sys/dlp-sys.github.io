@@ -144,3 +144,10 @@
 - 网络备注：github.com 直连失败（Connection reset / 443 超时），本地 CONNECT 代理经 140.82.112.3 出现 schannel missing close_notify 与 OpenSSL unexpected EOF；改用 GitHub REST API（Git Data API 建 blob/tree/commit + PATCH ref）推送成功，并在本地重建同一 tree/commit 对象使 HEAD 与远程一致。注意 API 创建的 commit 对象 message 无末尾换行，重建时需精确匹配才能复现 SHA。
 - 注意：工作区存在大量 Java Web 无关改动，沿用只暂存并提交新文章的做法，未执行 `git add .`。
 
+## 2026-12-25
+- 文章：`blog-src/source/_posts/crazy-christmas-git-blame-2026-12-25.md`
+- 标题：谁懂啊！！！圣诞节全组都放假了，只剩我给三年前自己写的代码擦屁股！！！git blame 一查我直接原地升天！！！
+- 题材：节日感想 / 工作吐槽 / 圣诞节独自值班排查偶发复位，git blame 发现作者是自己（结合看门狗、示波器、ADC 滤波、goto 状态机、TODO「年后重构」等梗；与平安夜礼物交换及此前全部题材均不重复）
+- 状态：正文约 1426 中文字；hexo generate 通过；commit 4c29420；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 注意：工作区仍有大量 Java Web 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+
