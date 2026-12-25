@@ -45,6 +45,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2.5 3h2.2l2.2 12.2a2 2 0 0 0 2 1.7h8.6a2 2 0 0 0 2-1.6L21 7H6"/></svg>
           <span class="cart-badge" id="cartCount">0</span>
         </button>
+        <button class="icon-btn hidden" id="notifyBtn" aria-label="发货通知" title="发货通知">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+          <span class="cart-badge" id="notifyCount">0</span>
+        </button>
         <button class="btn btn-primary login-btn" id="loginBtn">登录 / 注册</button>
         <div class="user-menu hidden" id="userMenu">
           <button class="user-trigger" id="userTrigger" aria-expanded="false">
@@ -54,7 +58,9 @@
           </button>
           <div class="user-dropdown" id="userDropdown">
             <div class="dropdown-head"><strong id="dropdownName">欢迎回来</strong><span id="dropdownPhone">—</span></div>
+            <button data-action="account">身份信息</button>
             <button data-action="orders">我的订单</button>
+            <button data-action="addresses">收货地址</button>
             <button data-action="coupons">我的优惠券</button>
             <button data-action="logout" class="danger">退出登录</button>
           </div>
@@ -250,7 +256,7 @@
       <div class="footer-col"><h4>关于我们</h4><a href="#">品牌故事</a><a href="#">联系我们</a><a href="#">加入我们</a></div>
       <div class="footer-col"><h4>关注我们</h4><p>客服热线 400-800-1234</p><p>工作日 9:00 - 21:00</p></div>
     </div>
-    <div class="container footer-bottom"><span>© 2026 极客选品 GEEK SELECT. 演示站点，页面数据仅保存在本地浏览器。</span></div>
+    <div class="container footer-bottom"><span>© 2026 极客选品 GEEK SELECT. 演示站点，商品与订单数据由后端服务提供。 <a href="admin.html" class="footer-admin-link">商家后台</a></span></div>
   </footer>
 
   <!-- 登录 / 注册弹窗 -->
@@ -286,15 +292,133 @@
       <div class="cart-items" id="cartItems"></div>
       <div class="drawer-foot">
         <div class="cart-total"><span>合计</span><strong id="cartTotal">¥0</strong></div>
-        <p class="cart-note">演示站点不会产生真实支付</p>
+        <p class="cart-note">演示环境：支付宝沙箱 / 虚拟余额，不会产生真实扣款</p>
         <button class="btn btn-primary btn-block" id="checkoutBtn">去结算</button>
       </div>
     </aside>
   </div>
 
+  <!-- 商品详情弹窗 -->
+  <div class="modal-overlay hidden" id="detailOverlay">
+    <div class="panel-modal detail-modal" role="dialog" aria-modal="true" aria-label="商品详情">
+      <button class="modal-close" id="detailClose" aria-label="关闭">&times;</button>
+      <div class="detail-grid" id="detailBody"></div>
+    </div>
+  </div>
+
+  <!-- 确认订单弹窗 -->
+  <div class="modal-overlay hidden" id="checkoutOverlay">
+    <div class="panel-modal checkout-modal" role="dialog" aria-modal="true" aria-label="确认订单">
+      <button class="modal-close" id="checkoutClose" aria-label="关闭">&times;</button>
+      <h2 class="panel-title">确认订单</h2>
+      <div class="checkout-scroll">
+        <div class="checkout-section">
+          <div class="checkout-section-head"><h3>收货地址</h3><button type="button" class="link-btn" id="checkoutManageAddr">管理地址</button></div>
+          <div class="address-list" id="checkoutAddresses"></div>
+        </div>
+        <div class="checkout-section">
+          <div class="checkout-section-head"><h3>支付方式</h3></div>
+          <div class="pay-method-list" id="checkoutPayMethods">
+            <label class="pay-method-option active" data-pay="alipay">
+              <input type="radio" name="checkoutPay" value="alipay" checked>
+              <span class="pay-method-icon alipay">支</span>
+              <span class="pay-method-info">
+                <strong>支付宝扫码支付</strong>
+                <em>沙箱环境 · 下单后出示二维码，用支付宝沙箱 App 扫码付款</em>
+              </span>
+            </label>
+            <label class="pay-method-option" data-pay="balance">
+              <input type="radio" name="checkoutPay" value="balance">
+              <span class="pay-method-icon balance">¥</span>
+              <span class="pay-method-info">
+                <strong>账户余额</strong>
+                <em>下单后不立即扣款，确认收货时从身份信息余额中扣除</em>
+              </span>
+            </label>
+          </div>
+        </div>
+        <div class="checkout-section">
+          <div class="checkout-section-head"><h3>商品清单</h3><span class="muted" id="checkoutCount"></span></div>
+          <div class="checkout-items" id="checkoutItems"></div>
+        </div>
+      </div>
+      <div class="checkout-foot">
+        <div class="checkout-amount">应付总额 <strong id="checkoutTotal">¥0</strong></div>
+        <button class="btn btn-primary btn-lg" id="submitOrderBtn">提交订单</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 收货地址管理弹窗 -->
+  <div class="modal-overlay hidden" id="addressOverlay">
+    <div class="panel-modal address-modal" role="dialog" aria-modal="true" aria-label="收货地址">
+      <button class="modal-close" id="addressClose" aria-label="关闭">&times;</button>
+      <h2 class="panel-title">收货地址</h2>
+      <div class="address-scroll">
+        <div id="addressListView">
+          <div class="address-list" id="addressList"></div>
+          <button type="button" class="btn btn-outline btn-block" id="addAddressBtn">＋ 新增收货地址</button>
+        </div>
+        <form id="addressForm" class="address-form hidden" autocomplete="off">
+          <input type="hidden" id="addrId">
+          <div class="form-row">
+            <label class="field"><span>收货人</span><input id="addrName" maxlength="20" placeholder="姓名" required></label>
+            <label class="field"><span>手机号</span><input id="addrPhone" maxlength="15" placeholder="11 位手机号" required></label>
+          </div>
+          <label class="field"><span>所在地区</span><input id="addrRegion" maxlength="60" placeholder="省 / 市 / 区" required></label>
+          <label class="field"><span>详细地址</span><input id="addrDetail" maxlength="100" placeholder="街道、门牌号、楼栋等" required></label>
+          <label class="check-line"><input type="checkbox" id="addrDefault"> 设为默认收货地址</label>
+          <p class="form-error hidden" id="addrError"></p>
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" id="addrCancelBtn">取消</button>
+            <button type="submit" class="btn btn-primary">保存地址</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 我的订单弹窗 -->
+  <div class="modal-overlay hidden" id="ordersOverlay">
+    <div class="panel-modal orders-modal" role="dialog" aria-modal="true" aria-label="我的订单">
+      <button class="modal-close" id="ordersClose" aria-label="关闭">&times;</button>
+      <h2 class="panel-title">我的订单</h2>
+      <div class="orders-scroll" id="ordersList"></div>
+    </div>
+  </div>
+
+  <!-- 支付宝扫码支付弹窗 -->
+  <div class="modal-overlay hidden" id="payOverlay">
+    <div class="panel-modal pay-modal" role="dialog" aria-modal="true" aria-label="支付宝扫码支付">
+      <button class="modal-close" id="payClose" aria-label="关闭">&times;</button>
+      <h2 class="panel-title" id="payTitle">支付宝扫码支付</h2>
+      <div class="pay-body">
+        <p class="pay-order"><span id="payRefLabel">订单号</span> <b id="payOrderId"></b></p>
+        <div class="pay-amount"><span id="payAmountLabel">应付金额</span> <strong id="payAmount">¥0</strong></div>
+        <div class="pay-qr-box" id="payQrBox"><div class="mini-empty">正在生成支付宝二维码…</div></div>
+        <p class="pay-status" id="payStatus">请使用支付宝沙箱 App 扫码支付，支付成功后会自动确认</p>
+        <p class="pay-tip">沙箱测试买家账号：rgvhsx1963@sandbox.com（登录密码 / 支付密码均为 111111）</p>
+        <div class="pay-actions">
+          <button type="button" class="btn btn-outline" id="payRefreshBtn">我已完成支付，刷新状态</button>
+          <button type="button" class="btn btn-ghost" id="payCloseBtn">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 身份信息弹窗 -->
+  <div class="modal-overlay hidden" id="accountOverlay">
+    <div class="panel-modal account-modal" role="dialog" aria-modal="true" aria-label="身份信息">
+      <button class="modal-close" id="accountClose" aria-label="关闭">&times;</button>
+      <h2 class="panel-title">身份信息</h2>
+      <div class="account-scroll" id="accountBody"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
+  <script src="qrcode.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
