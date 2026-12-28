@@ -15,9 +15,9 @@
       <el-tag class="tc-status" size="small" round :type="statusType" effect="dark">{{ statusText }}</el-tag>
     </div>
 
-    <div class="tc-qr">
+    <div class="tc-qr" :class="{ 'is-invalid': !valid }">
       <QrCode :value="ticket.qrCode || ticket.ticketNo || 'MOVIETICKET'" :size="132" alt="电子票二维码" />
-      <p class="tc-qr-tip">出示二维码检票</p>
+      <p class="tc-qr-tip">{{ qrTip }}</p>
     </div>
 
     <div class="tc-notch tc-notch--top" />
@@ -45,10 +45,20 @@ const STATUS = {
   1: { text: '有效', type: 'success' },
   2: { text: '已检票', type: 'primary' },
   3: { text: '已退票', type: 'danger' },
-  4: { text: '已过期', type: 'info' }
+  4: { text: '已过期', type: 'warning' }
 }
 const statusText = computed(() => STATUS[props.ticket.ticketStatus]?.text || '未知')
 const statusType = computed(() => STATUS[props.ticket.ticketStatus]?.type || 'info')
+const valid = computed(() => Number(props.ticket.ticketStatus) === 1)
+const qrTip = computed(() => {
+  switch (Number(props.ticket.ticketStatus)) {
+    case 2: return props.ticket.checkTime ? `已于 ${dateTime(props.ticket.checkTime).slice(5, 16)} 检票` : '已完成检票'
+    case 3: return '已退票，不可检票'
+    case 4: return '超时未核验，已过期'
+    case 0: return '待出票'
+    default: return '出示二维码检票'
+  }
+})
 </script>
 
 <style scoped>
@@ -91,7 +101,8 @@ const statusType = computed(() => STATUS[props.ticket.ticketStatus]?.type || 'in
   padding-left: var(--space-4);
   border-left: 1px dashed var(--ui-border);
 }
-.tc-qr-tip { margin: 0; font-size: 11px; color: var(--ui-dim); }
+.tc-qr-tip { margin: 0; font-size: 11px; color: var(--ui-dim); text-align: center; }
+.tc-qr.is-invalid { opacity: 0.32; filter: grayscale(1); }
 .tc-notch {
   position: absolute;
   left: calc(100% - 176px);

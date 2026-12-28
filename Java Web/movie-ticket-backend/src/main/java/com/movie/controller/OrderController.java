@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -53,6 +54,13 @@ public class OrderController {
     @PostMapping("/{orderNo}/cancel")
     public Result<Object> cancelOrder(@PathVariable String orderNo) {
         orderService.cancelOrderByUser(SecurityUtils.getUserId(), orderNo);
+        return Result.success();
+    }
+
+    @Operation(summary = "删除我的订单（已支付订单须先退票，待支付订单释放座位与优惠券）")
+    @DeleteMapping("/{orderNo}")
+    public Result<Object> deleteMyOrder(@PathVariable String orderNo) {
+        orderService.deleteMyOrder(SecurityUtils.getUserId(), orderNo);
         return Result.success();
     }
 }

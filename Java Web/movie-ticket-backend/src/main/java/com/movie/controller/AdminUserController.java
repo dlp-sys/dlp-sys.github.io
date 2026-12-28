@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,6 +43,14 @@ public class AdminUserController {
     public Result<Object> updateStatus(@PathVariable Long id, @RequestParam Integer status) {
         SecurityUtils.requireAdmin();
         sysUserService.updateStatus(id, status);
+        return Result.success();
+    }
+
+    @Operation(summary = "删除用户（存在交易引用或管理员账号时拒绝）")
+    @DeleteMapping("/{id}")
+    public Result<Object> deleteUser(@PathVariable Long id) {
+        SecurityUtils.requireAdmin();
+        sysUserService.deleteUser(id);
         return Result.success();
     }
 }

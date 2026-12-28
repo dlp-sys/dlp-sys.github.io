@@ -404,6 +404,7 @@ public class AlipayServiceImpl implements AlipayService {
     private Orders findOrder(String orderNo) {
         return ordersMapper.selectOne(Wrappers.<Orders>lambdaQuery()
                 .eq(Orders::getOrderNo, orderNo)
+                .eq(Orders::getDeleted, 0)
                 .last("LIMIT 1"));
     }
 

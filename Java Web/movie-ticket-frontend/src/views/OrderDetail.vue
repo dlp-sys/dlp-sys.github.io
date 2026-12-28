@@ -48,8 +48,15 @@
               <el-button type="primary" plain :loading="paying" @click="handlePay">快捷模拟支付</el-button>
               <el-button :loading="cancelling" @click="handleCancel">取消订单</el-button>
             </template>
-            <el-button v-if="order.orderStatus === 2" type="primary" plain @click="router.push(`/changes?orderNo=${order.orderNo}`)">申请改签</el-button>
-            <el-button v-if="order.orderStatus === 2" type="warning" @click="refundDialog = true">申请退票</el-button>
+            <template v-if="order.orderStatus === 2">
+              <template v-if="scheduleEnded">
+                <el-button type="danger" plain :loading="deleting" @click="handleDelete">删除订单</el-button>
+              </template>
+              <template v-else>
+                <el-button type="primary" plain @click="router.push(`/changes?orderNo=${order.orderNo}`)">申请改签</el-button>
+                <el-button type="warning" @click="refundDialog = true">申请退票</el-button>
+              </template>
+            </template>
             <el-button :loading="querying" @click="refreshAlipayStatus">立即刷新状态</el-button>
           </div>
         </section>
@@ -68,7 +75,8 @@
               :start-time="order.startTime"
               :ticket-price="(order.items || []).find(i => i.seatCode === ticket.seatCode)?.ticketPrice" />
           </div>
-          <p class="refund-rule">退票规则：距开场 30 分钟以上可申请，开场前 10 分钟内不可退；审核通过后自动释放座位并原路退款。</p>
+          <p v-if="scheduleEnded" class="refund-rule">场次已结束，无法退票或改签；可直接删除订单记录，支付、电子票与退款记录保留用于对账。</p>
+          <p v-else class="refund-rule">退票规则：距开场 30 分钟以上可申请，开场前 10 分钟内不可退；审核通过后自动释放座位并原路退款。</p>
         </section>
 
         <section v-if="order.payment" class="ui-surface od-section">
@@ -122,7 +130,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getOrderDetail, mockPay, cancelOrder, applyRefund } from '@/api/order'
+import { getOrderDetail, mockPay, cancelOrder, applyRefund, deleteOrder } from '@/api/order'
 import { createAlipayPay, queryAlipayPay } from '@/api/alipay'
 import AlipayQrPayDialog from '@/components/AlipayQrPayDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -137,6 +145,7 @@ const paying = ref(false)
 const alipayLoading = ref(false)
 const cancelling = ref(false)
 const refunding = ref(false)
+const deleting = ref(false)
 const querying = ref(false)
 const refundDialog = ref(false)
 const qrPayVisible = ref(false)
@@ -153,6 +162,14 @@ let statusInFlight = false
 let lastStatusKey = ''
 
 const seatCodes = computed(() => (order.value?.items || []).map(i => i.seatCode).join('、'))
+
+const scheduleEnded = computed(() => {
+  const o = order.value
+  if (!o?.startTime) return false
+  const end = o.endTime || o.startTime
+  const endMs = new Date(String(end).replace(' ', 'T')).getTime()
+  return Number.isFinite(endMs) && now.value >= endMs
+})
 
 const countdown = computed(() => {
   if (!order.value?.expireTime) return ''
@@ -331,6 +348,28 @@ async function handleRefund() {
     // 统一由响应拦截器提示
   } finally {
     refunding.value = false
+  }
+}
+
+async function handleDelete() {
+  try {
+    await ElMessageBox.confirm(
+      `场次已结束，确认删除订单 ${order.value.orderNo} 吗？仅从订单列表移除，支付、电子票与退款记录保留用于对账，删除后不可恢复。`,
+      '删除订单',
+      { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' }
+    )
+  } catch (e) {
+    return
+  }
+  deleting.value = true
+  try {
+    await deleteOrder(order.value.orderNo)
+    ElMessage.success('订单已删除')
+    router.push('/orders')
+  } catch (e) {
+    // 统一由响应拦截器提示
+  } finally {
+    deleting.value = false
   }
 }
 

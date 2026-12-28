@@ -21,4 +21,10 @@ public class SeatMapVO implements Serializable {
     private Integer columnCount;
     private BigDecimal price;
     private List<SeatVO> seats;
+
+    /** 当前场次是否允许锁座下单 */
+    private Boolean sellable;
+
+    /** 不允许售票时的原因说明 */
+    private String sellableLockReason;
 }

@@ -125,6 +125,18 @@ const routes = [
         meta: { title: '退票审核' }
       },
       {
+        path: 'refund-rules',
+        name: 'AdminRefundRules',
+        component: () => import('@/views/admin/AdminRefundRules.vue'),
+        meta: { title: '退票规则' }
+      },
+      {
+        path: 'tickets',
+        name: 'AdminTickets',
+        component: () => import('@/views/admin/AdminTickets.vue'),
+        meta: { title: '电子票核验' }
+      },
+      {
         path: 'coupons',
         name: 'AdminCoupons',
         component: () => import('@/views/admin/AdminCoupons.vue'),

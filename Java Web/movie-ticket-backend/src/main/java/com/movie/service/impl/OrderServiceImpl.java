@@ -12,6 +12,7 @@ import com.movie.entity.Movie;
 import com.movie.entity.OrderItem;
 import com.movie.entity.Orders;
 import com.movie.entity.PaymentRecord;
+import com.movie.entity.RefundRecord;
 import com.movie.entity.Schedule;
 import com.movie.entity.ScheduleSeat;
 import com.movie.entity.Ticket;
@@ -26,6 +27,7 @@ import com.movie.mapper.MovieMapper;
 import com.movie.mapper.OrderItemMapper;
 import com.movie.mapper.OrdersMapper;
 import com.movie.mapper.PaymentRecordMapper;
+import com.movie.mapper.RefundRecordMapper;
 import com.movie.mapper.ScheduleMapper;
 import com.movie.mapper.ScheduleSeatMapper;
 import com.movie.mapper.TicketMapper;
@@ -34,6 +36,7 @@ import com.movie.service.CouponService;
 import com.movie.service.OrderService;
 import com.movie.service.ShowtimeService;
 import com.movie.service.SysMessageService;
+import com.movie.service.TicketService;
 import com.movie.service.SystemConfigService;
 import com.movie.utils.BusinessNoGenerator;
 import com.movie.vo.OrderVO;
@@ -44,6 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -67,9 +73,11 @@ public class OrderServiceImpl implements OrderService {
     private final HallMapper hallMapper;
     private final TicketMapper ticketMapper;
     private final PaymentRecordMapper paymentRecordMapper;
+    private final RefundRecordMapper refundRecordMapper;
     private final ShowtimeService showtimeService;
     private final SystemConfigService systemConfigService;
     private final SysMessageService sysMessageService;
+    private final TicketService ticketService;
     private final CouponService couponService;
     private final CouponMapper couponMapper;
 
@@ -81,7 +89,7 @@ public class OrderServiceImpl implements OrderService {
         showtimeService.releaseExpiredLocks(scheduleId);
 
         List<Long> seatIds = new LinkedHashSet<>(dto.getSeatIds()).stream().toList();
-        int maxTickets = systemConfigService.getInt("order.max.tickets", 6);
+        int maxTickets = systemConfigService.getInt("order.max.seats", systemConfigService.getInt("order.max.tickets", 6));
         if (seatIds.isEmpty() || seatIds.size() > maxTickets) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "购票数量须为 1-" + maxTickets + " 张");
         }
@@ -189,13 +197,28 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public PageResult<OrderVO> pageAllOrders(PageQuery query, Integer orderStatus) {
-        IPage<Orders> page = ordersMapper.selectPage(
-                new Page<>(query.getPageNum(), query.getPageSize()),
-                Wrappers.<Orders>lambdaQuery()
-                        .eq(orderStatus != null, Orders::getOrderStatus, orderStatus)
-                        .orderByDesc(Orders::getCreateTime));
-        return toPageResult(page);
+    public PageResult<OrderVO> pageAllOrders(PageQuery query, Integer orderStatus, Boolean expiredOnly) {
+        if (!Boolean.TRUE.equals(expiredOnly)) {
+            IPage<Orders> page = ordersMapper.selectPage(
+                    new Page<>(query.getPageNum(), query.getPageSize()),
+                    Wrappers.<Orders>lambdaQuery()
+                            .eq(orderStatus != null, Orders::getOrderStatus, orderStatus)
+                            .orderByDesc(Orders::getCreateTime));
+            return toPageResult(page);
+        }
+        // 过期判定依赖场次放映时间，先按状态筛选后在内存中判定并手工分页
+        List<Orders> all = ordersMapper.selectList(Wrappers.<Orders>lambdaQuery()
+                .eq(orderStatus != null, Orders::getOrderStatus, orderStatus)
+                .orderByDesc(Orders::getCreateTime));
+        List<OrderVO> expired = all.stream()
+                .map(this::buildOrderVO)
+                .filter(vo -> Boolean.TRUE.equals(vo.getExpired()))
+                .toList();
+        int pn = Math.max(1, (int) query.getPageNum());
+        int ps = Math.max(1, (int) query.getPageSize());
+        int from = Math.min(expired.size(), (pn - 1) * ps);
+        int to = Math.min(expired.size(), from + ps);
+        return PageResult.of(expired.subList(from, to), expired.size(), pn, ps);
     }
 
     @Override
@@ -204,6 +227,7 @@ public class OrderServiceImpl implements OrderService {
         if (!admin && !userId.equals(order.getUserId())) {
             throw new BusinessException(ResultCode.FORBIDDEN);
         }
+        ticketService.expireOverdueTickets();
         return buildOrderVO(order);
     }
 
@@ -222,6 +246,43 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public void deleteMyOrder(Long userId, String orderNo) {
+        Orders order = requireOrder(orderNo);
+        if (!userId.equals(order.getUserId())) {
+            throw new BusinessException(ResultCode.FORBIDDEN);
+        }
+        int status = order.getOrderStatus() == null ? 0 : order.getOrderStatus();
+        if (OrderStatusEnum.PAID.getCode() == status) {
+            // 场次已结束且无审核中退票单时允许直接删除，避免「退不了票也改不了签 yet 不能删」的死锁
+            if (!isScheduleEnded(order)) {
+                throw new BusinessException(ResultCode.BAD_REQUEST, "已支付订单请先申请退票，退票完成后再删除");
+            }
+            Long pendingRefund = refundRecordMapper.selectCount(Wrappers.<RefundRecord>lambdaQuery()
+                    .eq(RefundRecord::getOrderNo, order.getOrderNo())
+                    .eq(RefundRecord::getRefundStatus, 0));
+            if (pendingRefund != null && pendingRefund > 0) {
+                throw new BusinessException(ResultCode.CONFLICT, "该订单有审核中的退票申请，请等待审核完成后再删除");
+            }
+        }
+        if (OrderStatusEnum.PENDING_PAY.getCode() == status && hasFinancialRecords(order)) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "该订单已有支付或出票记录，请刷新订单状态后处理");
+        }
+        // 待支付订单先释放锁座并退回已核销优惠券
+        if (OrderStatusEnum.PENDING_PAY.getCode() == status) {
+            cancelOrderInternal(order, "订单已删除",
+                    "订单 " + order.getOrderNo() + " 已删除，锁定座位与优惠券已释放。");
+        }
+        // 仅清理未支付占位二维码记录；已支付的支付、出票、退款记录保留用于对账
+        paymentRecordMapper.delete(Wrappers.<PaymentRecord>lambdaQuery()
+                .eq(PaymentRecord::getOrderNo, order.getOrderNo())
+                .eq(PaymentRecord::getPayStatus, 0));
+        orderItemMapper.delete(Wrappers.<OrderItem>lambdaQuery()
+                .eq(OrderItem::getOrderId, order.getId()));
+        ordersMapper.deleteById(order.getId());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public int cancelExpiredOrders() {
         List<Orders> expired = ordersMapper.selectList(Wrappers.<Orders>lambdaQuery()
                 .eq(Orders::getOrderStatus, OrderStatusEnum.PENDING_PAY.getCode())
@@ -236,7 +297,236 @@ public class OrderServiceImpl implements OrderService {
         return expired.size();
     }
 
+    @Override
+    public Map<String, Object> previewExpiredOrders() {
+        List<Orders> candidates = selectExpiredOrders();
+        int deletable = 0;
+        int archivable = 0;
+        BigDecimal amount = BigDecimal.ZERO;
+        for (Orders order : candidates) {
+            if (Integer.valueOf(OrderStatusEnum.PAID.getCode()).equals(order.getOrderStatus())) {
+                if (hasPendingRefund(order)) {
+                    continue;
+                }
+                archivable++;
+            } else if (!hasFinancialRecords(order)) {
+                deletable++;
+            } else {
+                continue;
+            }
+            amount = amount.add(order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount());
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("count", candidates.size());
+        result.put("deletable", deletable);
+        result.put("archivable", archivable);
+        result.put("skipped", candidates.size() - deletable - archivable);
+        result.put("totalAmount", amount);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> cleanupExpiredOrders() {
+        List<Orders> candidates = selectExpiredOrders();
+        int deleted = 0;
+        int archived = 0;
+        int skipped = 0;
+        int releasedSeats = 0;
+        for (Orders order : candidates) {
+            if (Integer.valueOf(OrderStatusEnum.PAID.getCode()).equals(order.getOrderStatus())) {
+                // 场次已结束的已支付订单归档为「已完成」，支付/电子票/退款记录完整保留用于对账
+                if (hasPendingRefund(order)) {
+                    skipped++;
+                    continue;
+                }
+                order.setOrderStatus(OrderStatusEnum.FINISHED.getCode());
+                order.setUpdateTime(LocalDateTime.now());
+                ordersMapper.updateById(order);
+                archived++;
+                continue;
+            }
+            if (hasFinancialRecords(order)) {
+                skipped++;
+                continue;
+            }
+            long locks = nvl(scheduleSeatMapper.selectCount(Wrappers.<ScheduleSeat>lambdaQuery()
+                    .eq(ScheduleSeat::getOrderId, order.getId())
+                    .eq(ScheduleSeat::getStatus, SeatStatusEnum.LOCKED.getCode())));
+            releasedSeats += (int) locks;
+            if (Integer.valueOf(OrderStatusEnum.PENDING_PAY.getCode()).equals(order.getOrderStatus())) {
+                cancelOrderInternal(order);
+            }
+            // 仅逻辑删除未支付的占位支付记录（二维码已超时失效）
+            paymentRecordMapper.delete(Wrappers.<PaymentRecord>lambdaQuery()
+                    .eq(PaymentRecord::getOrderNo, order.getOrderNo())
+                    .eq(PaymentRecord::getPayStatus, 0));
+            ordersMapper.deleteById(order.getId());
+            deleted++;
+        }
+        if (archived > 0) {
+            ticketService.expireOverdueTickets();
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("deletedCount", deleted);
+        result.put("archivedCount", archived);
+        result.put("skipped", skipped);
+        result.put("releasedSeats", releasedSeats);
+        return result;
+    }
+
+    /** 按场次放映结束时间或支付时限判定过期订单（不再仅依赖 expire_time） */
+    private List<Orders> selectExpiredOrders() {
+        return ordersMapper.selectList(Wrappers.<Orders>lambdaQuery()
+                .in(Orders::getOrderStatus, OrderStatusEnum.PENDING_PAY.getCode(),
+                        OrderStatusEnum.PAID.getCode(), OrderStatusEnum.CANCELLED.getCode())
+                .orderByAsc(Orders::getCreateTime))
+                .stream()
+                .filter(o -> computeExpireReason(o) != null)
+                .toList();
+    }
+
+    @Override
+    public String computeDeleteLockReason(Orders order) {
+        int status = order.getOrderStatus() == null ? 0 : order.getOrderStatus();
+        if (status == OrderStatusEnum.PAID.getCode()) {
+            if (hasPendingRefund(order)) {
+                return "该订单有审核中的退票申请，禁止删除";
+            }
+            if (!isScheduleEnded(order)) {
+                return "已支付且场次尚未结束，请先退票后再删除";
+            }
+            return null;
+        }
+        if (status == OrderStatusEnum.PENDING_PAY.getCode() && hasFinancialRecords(order)) {
+            return "该订单已有支付/出票/退款记录，禁止删除";
+        }
+        return null;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> deleteOrdersByAdmin(List<Long> orderIds) {
+        int deleted = 0;
+        int skipped = 0;
+        int releasedSeats = 0;
+        List<String> reasons = new ArrayList<>();
+        LinkedHashSet<Long> uniqueIds = new LinkedHashSet<>(orderIds == null ? List.of() : orderIds);
+        for (Long id : uniqueIds) {
+            if (id == null) {
+                continue;
+            }
+            Orders order = ordersMapper.selectById(id);
+            if (order == null) {
+                skipped++;
+                reasons.add("订单 #" + id + "：不存在或已删除");
+                continue;
+            }
+            String lockReason = computeDeleteLockReason(order);
+            if (lockReason != null) {
+                skipped++;
+                reasons.add(order.getOrderNo() + "：" + lockReason);
+                continue;
+            }
+            int status = order.getOrderStatus() == null ? 0 : order.getOrderStatus();
+            if (status == OrderStatusEnum.PENDING_PAY.getCode()) {
+                releasedSeats += (int) nvl(scheduleSeatMapper.selectCount(Wrappers.<ScheduleSeat>lambdaQuery()
+                        .eq(ScheduleSeat::getOrderId, order.getId())
+                        .eq(ScheduleSeat::getStatus, SeatStatusEnum.LOCKED.getCode())));
+                cancelOrderInternal(order, "订单已删除",
+                        "订单 " + order.getOrderNo() + " 已删除，锁定座位与优惠券已释放。");
+            }
+            // 仅逻辑删除未支付占位支付记录；已支付的支付、出票、退款记录保留用于对账
+            paymentRecordMapper.delete(Wrappers.<PaymentRecord>lambdaQuery()
+                    .eq(PaymentRecord::getOrderNo, order.getOrderNo())
+                    .eq(PaymentRecord::getPayStatus, 0));
+            orderItemMapper.delete(Wrappers.<OrderItem>lambdaQuery()
+                    .eq(OrderItem::getOrderId, order.getId()));
+            ordersMapper.deleteById(order.getId());
+            deleted++;
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("deletedCount", deleted);
+        result.put("skipped", skipped);
+        result.put("releasedSeats", releasedSeats);
+        result.put("reasons", reasons);
+        return result;
+    }
+
+    private boolean hasPendingRefund(Orders order) {
+        return nvl(refundRecordMapper.selectCount(Wrappers.<RefundRecord>lambdaQuery()
+                .eq(RefundRecord::getOrderNo, order.getOrderNo())
+                .eq(RefundRecord::getRefundStatus, 0))) > 0;
+    }
+
+    /** 订单过期原因：优先按场次放映结束时间，其次按支付超时；已退票/已完成不参与 */
+    private String computeExpireReason(Orders order) {
+        int status = order.getOrderStatus() == null ? 0 : order.getOrderStatus();
+        LocalDateTime now = LocalDateTime.now();
+        if (status == OrderStatusEnum.PENDING_PAY.getCode() || status == OrderStatusEnum.PAID.getCode()) {
+            LocalDateTime end = effectiveScheduleEnd(order);
+            if (end != null && !now.isBefore(end)) {
+                return "场次已于 " + end.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) + " 结束";
+            }
+            if (status == OrderStatusEnum.PENDING_PAY.getCode()
+                    && order.getExpireTime() != null && now.isAfter(order.getExpireTime())) {
+                return "支付超时未付款";
+            }
+        } else if (status == OrderStatusEnum.CANCELLED.getCode()
+                && order.getExpireTime() != null && now.isAfter(order.getExpireTime())) {
+            return "已取消且支付时限已过";
+        }
+        return null;
+    }
+
+    /** 场次结束时间：优先 end_time，缺失时按影片时长兜底 */
+    private LocalDateTime effectiveScheduleEnd(Orders order) {
+        if (order.getScheduleId() == null) {
+            return null;
+        }
+        Schedule schedule = scheduleMapper.selectById(order.getScheduleId());
+        if (schedule == null || schedule.getStartTime() == null) {
+            return null;
+        }
+        LocalDateTime end = schedule.getEndTime();
+        if (end == null) {
+            Movie movie = schedule.getMovieId() == null ? null : movieMapper.selectById(schedule.getMovieId());
+            int duration = movie == null || movie.getDuration() == null ? 120 : movie.getDuration();
+            end = schedule.getStartTime().plusMinutes(duration);
+        }
+        return end;
+    }
+
+    private boolean hasFinancialRecords(Orders order) {
+        if (nvl(paymentRecordMapper.selectCount(Wrappers.<PaymentRecord>lambdaQuery()
+                .eq(PaymentRecord::getOrderNo, order.getOrderNo())
+                .eq(PaymentRecord::getPayStatus, 1))) > 0) {
+            return true;
+        }
+        if (nvl(ticketMapper.selectCount(Wrappers.<Ticket>lambdaQuery()
+                .eq(Ticket::getOrderId, order.getId()))) > 0) {
+            return true;
+        }
+        return nvl(refundRecordMapper.selectCount(Wrappers.<RefundRecord>lambdaQuery()
+                .eq(RefundRecord::getOrderNo, order.getOrderNo()))) > 0;
+    }
+
+    private long nvl(Long v) {
+        return v == null ? 0 : v;
+    }
+
+    /** 场次是否已结束：优先使用 end_time，缺失时按影片时长兜底 */
+    private boolean isScheduleEnded(Orders order) {
+        LocalDateTime end = effectiveScheduleEnd(order);
+        return end != null && !LocalDateTime.now().isBefore(end);
+    }
+
     private void cancelOrderInternal(Orders order) {
+        cancelOrderInternal(order, "订单自动取消",
+                "订单 " + order.getOrderNo() + " 因超时未支付已取消，锁定座位已释放。");
+    }
+
+    private void cancelOrderInternal(Orders order, String messageTitle, String messageContent) {
         LocalDateTime now = LocalDateTime.now();
         Orders update = new Orders();
         update.setId(order.getId());
@@ -256,13 +546,12 @@ public class OrderServiceImpl implements OrderService {
         // 取消 / 超时退回已核销的优惠券（未用券时受影响行数为 0）
         couponService.releaseByOrderNo(order.getOrderNo());
 
-        sysMessageService.send(order.getUserId(), "订单自动取消",
-                "订单 " + order.getOrderNo() + " 因超时未支付已取消，锁定座位已释放。",
-                1, order.getOrderNo());
+        sysMessageService.send(order.getUserId(), messageTitle, messageContent, 1, order.getOrderNo());
         log.info("订单已取消并释放座位: orderNo={}", order.getOrderNo());
     }
 
     private PageResult<OrderVO> toPageResult(IPage<Orders> page) {
+        ticketService.expireOverdueTickets();
         List<OrderVO> records = page.getRecords().stream().map(this::buildOrderVO).toList();
         return PageResult.of(records, page.getTotal(), page.getCurrent(), page.getSize());
     }
@@ -295,6 +584,12 @@ public class OrderServiceImpl implements OrderService {
             vo.setCouponName(coupon == null ? "优惠券" : coupon.getName());
         }
         vo.setOrderStatus(order.getOrderStatus());
+        String expireReason = computeExpireReason(order);
+        vo.setExpired(expireReason != null);
+        vo.setExpireReason(expireReason);
+        String deleteLockReason = computeDeleteLockReason(order);
+        vo.setDeletable(deleteLockReason == null);
+        vo.setDeleteLockReason(deleteLockReason);
         vo.setPayStatus(order.getPayStatus());
         vo.setPayTime(order.getPayTime());
         vo.setCancelTime(order.getCancelTime());

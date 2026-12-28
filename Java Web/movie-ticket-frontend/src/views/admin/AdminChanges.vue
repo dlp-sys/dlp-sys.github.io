@@ -20,7 +20,7 @@
       :total="total"
       storage-key="admin_changes"
       export-name="改签记录"
-      :operation-width="140"
+      :operation-width="190"
       @change="loadChanges"
       @refresh="loadAll"
     >
@@ -47,6 +47,7 @@
       <template #operation="{ row }">
         <el-button v-if="row.payStatus === 0" link type="success" @click="handleSettle(row)">确认结算</el-button>
         <span v-else class="cell-sub">已完成</span>
+        <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
       </template>
     </AdminTable>
   </div>
@@ -58,7 +59,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import AdminTable from '@/components/admin/AdminTable.vue'
 import StatCard from '@/components/admin/StatCard.vue'
-import { getAdminChangeStats, getAdminChanges, settleAdminChange } from '@/api/admin'
+import { getAdminChangeStats, getAdminChanges, settleAdminChange, deleteAdminChange } from '@/api/admin'
 import { amount } from '@/utils/format'
 
 const loading = ref(false)
@@ -108,6 +109,19 @@ async function handleSettle(row) {
     '确认结算', { type: 'warning' })
   await settleAdminChange(row.id, true)
   ElMessage.success('差额已结算')
+  await loadAll()
+}
+
+async function handleDelete(row) {
+  const pendingDiff = row.payStatus === 0 && Number(row.diffAmount || 0) !== 0
+  if (pendingDiff) {
+    ElMessage.warning('该改签单仍有未结算票价差额，请先确认结算再删除')
+    return
+  }
+  await ElMessageBox.confirm(`确定删除改签单「${row.changeNo}」？仅删除记录，不改变订单座位与支付状态。`,
+    '删除确认', { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' })
+  await deleteAdminChange(row.id)
+  ElMessage.success('改签记录已删除')
   await loadAll()
 }
 

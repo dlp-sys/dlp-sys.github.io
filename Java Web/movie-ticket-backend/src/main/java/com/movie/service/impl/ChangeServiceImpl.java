@@ -50,6 +50,7 @@ public class ChangeServiceImpl implements ChangeService {
     @Override
     public List<Map<String, Object>> getChangeableSchedules(String orderNo) {
         Orders order = requireOrder(orderNo, SecurityUtils.getUserId());
+        requireChangeTimesAvailable(order);
         Schedule oldSchedule = scheduleMapper.selectById(order.getScheduleId());
         if (oldSchedule == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "原场次不存在");
@@ -74,6 +75,7 @@ public class ChangeServiceImpl implements ChangeService {
     public ChangeVO applyChange(ChangeApplyDTO dto) {
         Long userId = SecurityUtils.getUserId();
         Orders order = requireOrder(dto.getOrderNo(), userId);
+        requireChangeTimesAvailable(order);
         Schedule oldSchedule = scheduleMapper.selectById(order.getScheduleId());
         Schedule newSchedule = scheduleMapper.selectById(dto.getNewScheduleId());
         if (oldSchedule == null || newSchedule == null) {
@@ -202,6 +204,20 @@ public class ChangeServiceImpl implements ChangeService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteChange(Long id) {
+        ChangeVO change = changeMapper.selectChangeById(id);
+        if (change == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "改签记录不存在");
+        }
+        BigDecimal diff = change.getDiffAmount() == null ? BigDecimal.ZERO : change.getDiffAmount();
+        if (Integer.valueOf(0).equals(change.getPayStatus()) && diff.compareTo(BigDecimal.ZERO) != 0) {
+            throw new BusinessException(ResultCode.CONFLICT, "该改签仍有未结算票价差额，请先确认结算再删除记录");
+        }
+        changeMapper.deleteChangeById(id);
+    }
+
+    @Override
     public Map<String, Object> getStats() {
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("total", nvl(changeMapper.countChanges(null, null, null)));
@@ -236,6 +252,14 @@ public class ChangeServiceImpl implements ChangeService {
             throw new BusinessException(ResultCode.BAD_REQUEST, "仅已支付且未退票的订单可申请改签");
         }
         return order;
+    }
+
+    private void requireChangeTimesAvailable(Orders order) {
+        int maxTimes = systemConfigService.getInt("order.change.max.times", 2);
+        if (nvlInt(order.getChangeCount()) >= maxTimes) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "该订单已达改签次数上限（" + maxTimes + " 次）");
+        }
     }
 
     private List<OrderItem> loadOrderItems(Long orderId) {

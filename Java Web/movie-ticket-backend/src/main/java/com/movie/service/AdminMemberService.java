@@ -26,6 +26,9 @@ public interface AdminMemberService {
 
     MemberLevelVO updateLevelStatus(Long id, Integer status);
 
+    /** 删除会员等级（默认等级与已分配等级不可删除） */
+    void deleteLevel(Long id);
+
     PageResult<MemberUserVO> pageMemberUsers(String keyword, Long levelId, Integer pageNum, Integer pageSize);
 
     Map<String, Object> getMemberDetail(Long userId);

@@ -61,7 +61,7 @@
           :show-export="false"
           storage-key="admin_member_levels"
           export-name="会员等级"
-          :operation-width="190"
+          :operation-width="210"
           @refresh="loadLevels"
         >
           <template #toolbar>
@@ -82,6 +82,7 @@
             <el-button link :type="row.status === 1 ? 'warning' : 'success'" @click="toggleLevelStatus(row)">
               {{ row.status === 1 ? '禁用' : '启用' }}
             </el-button>
+            <el-button link type="danger" :disabled="row.code === 'NORMAL'" @click="handleDeleteLevel(row)">删除</el-button>
           </template>
         </AdminTable>
       </el-tab-pane>
@@ -205,7 +206,7 @@ import StatCard from '@/components/admin/StatCard.vue'
 import {
   getAdminMemberOverview, getAdminMemberLevels, createAdminMemberLevel, updateAdminMemberLevel,
   patchAdminMemberLevelStatus, getAdminMemberUsers, getAdminMemberDetail, patchAdminMemberLevel,
-  adjustAdminMemberPoints, getAdminPointRecords
+  adjustAdminMemberPoints, getAdminPointRecords, deleteAdminMemberLevel
 } from '@/api/admin'
 
 const activeTab = ref('users')
@@ -380,6 +381,15 @@ async function toggleLevelStatus(row) {
     '确认操作', { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' })
   await patchAdminMemberLevelStatus(row.id, next)
   ElMessage.success('等级状态已更新')
+  await loadAll()
+}
+
+async function handleDeleteLevel(row) {
+  await ElMessageBox.confirm(
+    `确定删除等级「${row.name}」？若有会员仍使用该等级，将被后端拒绝。`,
+    '删除确认', { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' })
+  await deleteAdminMemberLevel(row.id)
+  ElMessage.success('会员等级已删除')
   await loadAll()
 }
 

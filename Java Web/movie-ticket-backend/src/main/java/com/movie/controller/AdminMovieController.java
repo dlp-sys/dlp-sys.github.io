@@ -91,6 +91,27 @@ public class AdminMovieController {
         return Result.success(Map.of("url", adminMovieService.uploadPoster(file)));
     }
 
+    @Operation(summary = "一键删除所有可删除的已过期电影")
+    @DeleteMapping("/expired")
+    public Result<Map<String, Object>> deleteExpiredMovies() {
+        SecurityUtils.requireAdmin();
+        return Result.success(adminMovieService.deleteExpiredMovies());
+    }
+
+    @Operation(summary = "一键解绑所有已过期电影的安全关联（收藏/想看/评价/无订单排片）")
+    @PostMapping("/expired/unbind")
+    public Result<Map<String, Object>> unbindExpiredMovies() {
+        SecurityUtils.requireAdmin();
+        return Result.success(adminMovieService.unbindExpiredMovies());
+    }
+
+    @Operation(summary = "一键解绑指定电影的安全关联，便于后续删除")
+    @PostMapping("/{id}/unbind")
+    public Result<Map<String, Object>> unbindMovie(@PathVariable Long id) {
+        SecurityUtils.requireAdmin();
+        return Result.success(adminMovieService.unbindMovie(id));
+    }
+
     @Operation(summary = "查询电影详情与删除影响评估")
     @GetMapping("/{id}")
     public Result<AdminMovieVO> getDetail(@PathVariable Long id) {

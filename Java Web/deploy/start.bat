@@ -72,17 +72,28 @@ if exist "%FRONTEND%\dist\index.html" (
 if not exist "%FRONTEND%\dist\index.html" (echo [ERROR] Frontend build failed & exit /b 1)
 
 REM ---------- [4/4] Nginx (serves dist on port 80) ----------
-"%CURL%" -s -o nul --max-time 2 "http://127.0.0.1/" >nul 2>&1
+REM Detect by process name, NOT by HTTP response: another service on port 80
+REM (e.g. FastGithub) may answer 404 and make curl exit 0, causing a false "already running".
+tasklist /FI "IMAGENAME eq nginx.exe" | findstr /I "nginx.exe" >nul
 if %errorlevel%==0 (
-  echo [4/4] Nginx already running on port 80 - skip
+  echo [4/4] Nginx already running - skip
 ) else (
+  netstat -ano | findstr /R /C:":80[[:space:]]" | findstr "LISTENING" >nul
+  if not errorlevel 1 (
+    echo [ERROR] Port 80 is occupied by another process; Nginx cannot start:
+    netstat -ano | findstr /R /C:":80[[:space:]]" | findstr "LISTENING"
+    echo        Stop the occupying process ^(e.g. FastGithub^), then run start.bat again.
+    exit /b 1
+  )
   start "movie-nginx" /D "%NGINX%" "%NGINX%\nginx.exe"
   echo [4/4] Nginx starting on port 80 ...
 )
 
 set TRIES=0
 :WAIT_FRONT
-"%CURL%" -s -o nul --max-time 2 "http://127.0.0.1/" >nul 2>&1
+tasklist /FI "IMAGENAME eq nginx.exe" | findstr /I "nginx.exe" >nul
+if errorlevel 1 (echo [ERROR] Nginx process exited unexpectedly & exit /b 1)
+"%CURL%" -s -f -o nul --max-time 2 "http://127.0.0.1/" >nul 2>&1
 if %errorlevel%==0 goto FRONT_OK
 set /a TRIES+=1
 if %TRIES% GEQ 30 (echo [ERROR] Frontend health check timeout & exit /b 1)

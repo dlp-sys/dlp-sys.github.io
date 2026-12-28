@@ -32,4 +32,13 @@ public class AdminMovieVO extends Movie implements Serializable {
 
     /** 不允许删除时的原因说明 */
     private String deleteLockReason;
+
+    /** 未结束（end_time > NOW()）的排片场次数 */
+    private Long futureScheduleCount;
+
+    /** 是否已过期：已下映或无未来场次 */
+    private Boolean expired;
+
+    /** 过期原因说明 */
+    private String expireReason;
 }

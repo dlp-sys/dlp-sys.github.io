@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.movie.mapper.RefundRuleMapper">
+
+    <sql id="ruleColumns">
+        r.id,
+        r.rule_name          AS ruleName,
+        r.scope_type         AS scopeType,
+        r.scope_id           AS scopeId,
+        CASE r.scope_type
+            WHEN 1 THEN '全局'
+            WHEN 2 THEN CONCAT('影院 · ', IFNULL(c.name, CONCAT('#', r.scope_id)))
+            WHEN 3 THEN CONCAT('电影 · ', IFNULL(m.name, CONCAT('#', r.scope_id)))
+            WHEN 4 THEN CONCAT('场次 #', r.scope_id)
+            ELSE '未知范围'
+        END                  AS scopeName,
+        r.hours_before_start_min AS hoursBeforeStartMin,
+        r.hours_before_start_max AS hoursBeforeStartMax,
+        r.fee_type           AS feeType,
+        r.fee_value          AS feeValue,
+        r.fee_rate           AS feeRate,
+        r.min_fee            AS minFee,
+        r.max_fee            AS maxFee,
+        r.refundable,
+        r.changeable,
+        r.change_hours_before AS changeHoursBefore,
+        r.coupon_return      AS couponReturn,
+        r.priority,
+        r.status,
+        r.create_time        AS createTime,
+        r.update_time        AS updateTime
+    </sql>
+
+    <select id="selectOrderedRules" resultType="com.movie.vo.RefundRuleVO">
+        SELECT <include refid="ruleColumns"/>
+        FROM refund_rule r
+        LEFT JOIN cinema c ON r.scope_type = 2 AND c.id = r.scope_id
+        LEFT JOIN movie m ON r.scope_type = 3 AND m.id = r.scope_id
+        WHERE r.deleted = 0
+        <if test="scopeType != null">AND r.scope_type = #{scopeType}</if>
+        <if test="status != null">AND r.status = #{status}</if>
+        ORDER BY r.scope_type DESC, r.priority DESC, r.id DESC
+    </select>
+
+    <select id="selectRuleVOById" resultType="com.movie.vo.RefundRuleVO">
+        SELECT <include refid="ruleColumns"/>
+        FROM refund_rule r
+        LEFT JOIN cinema c ON r.scope_type = 2 AND c.id = r.scope_id
+        LEFT JOIN movie m ON r.scope_type = 3 AND m.id = r.scope_id
+        WHERE r.deleted = 0 AND r.id = #{id}
+    </select>
+</mapper>

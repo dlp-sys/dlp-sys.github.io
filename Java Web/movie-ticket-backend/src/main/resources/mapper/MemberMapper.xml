@@ -204,4 +204,12 @@
         UPDATE sys_user SET member_level_id = #{levelId} WHERE id = #{userId} AND deleted = 0
     </update>
 
+    <select id="countUsersByLevelId" resultType="java.lang.Long">
+        SELECT COUNT(1) FROM sys_user WHERE member_level_id = #{levelId} AND deleted = 0
+    </select>
+
+    <delete id="deleteLevelById">
+        DELETE FROM member_level WHERE id = #{id}
+    </delete>
+
 </mapper>

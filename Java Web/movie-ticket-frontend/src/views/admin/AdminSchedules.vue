@@ -21,7 +21,7 @@
       :total="total"
       storage-key="admin_schedules"
       export-name="排片场次"
-      :operation-width="260"
+      :operation-width="300"
       @change="loadList"
       @refresh="refreshAll"
     >
@@ -107,7 +107,8 @@
           @click="changeSaleStatus(row, row.saleStatus === 2 ? 1 : 2)"
         >{{ row.saleStatus === 2 ? '恢复售票' : '停售' }}</el-button>
         <el-button v-if="row.status === 1 && row.coreEditable" link type="danger" @click="cancelSchedule(row)">取消</el-button>
-        <el-button v-if="row.coreEditable" link type="danger" @click="handleDelete(row)">删除</el-button>
+        <el-button link type="danger" :disabled="!row.coreEditable"
+          :title="row.coreLockReason || ''" @click="handleDelete(row)">删除</el-button>
       </template>
     </AdminTable>
 

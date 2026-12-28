@@ -26,5 +26,8 @@ public interface ChangeService {
     /** 管理员结算改签差额（补差价或退差价） */
     ChangeVO settleChange(Long id, Boolean approve);
 
+    /** 管理员删除改签记录（待结算差额记录不可删除） */
+    void deleteChange(Long id);
+
     Map<String, Object> getStats();
 }

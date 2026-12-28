@@ -28,10 +28,20 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class SystemOpsServiceImpl implements SystemOpsService {
 
-    /** 数值型系统配置键，防止误填非数字导致下单/锁座异常 */
+    /** 实际生效的数值型系统配置键，防止误填非数字导致下单/锁座/核验异常 */
     private static final Set<String> NUMERIC_CONFIG_KEYS = Set.of(
+            "seat.lock.minutes", "order.expire.minutes", "order.max.seats",
+            "order.change.hours.before", "order.change.max.times",
+            "refund.before.start.minutes", "refund.banned.within.minutes",
+            "ticket.verify.grace.minutes",
+            // 兼容历史/扩展键名
             "order.max.tickets", "order.lock.minutes", "order.timeout.minutes",
-            "order.change.hours.before", "point.per.yuan", "coupon.max.use"
+            "order.pay.timeout.minutes", "point.per.yuan", "coupon.max.use"
+    );
+
+    /** 允许配置为 0 的数值型键（其余必须为至少 1，避免锁座/限购/超时立即失效） */
+    private static final Set<String> ZERO_ALLOWED_CONFIG_KEYS = Set.of(
+            "ticket.verify.grace.minutes", "refund.banned.within.minutes"
     );
 
     private final SystemOpsMapper systemOpsMapper;
@@ -68,6 +78,33 @@ public class SystemOpsServiceImpl implements SystemOpsService {
             throw new BusinessException(ResultCode.NOT_FOUND, "操作日志不存在");
         }
         return log;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteLog(Long id) {
+        if (systemOpsMapper.deleteLogById(id) <= 0) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "操作日志不存在");
+        }
+    }
+
+    @Override
+    public Map<String, Object> previewLogCleanup(Integer beforeDays, Integer status) {
+        LocalDateTime cutoff = resolveCleanupCutoff(beforeDays);
+        validateLogStatus(status);
+        return Map.of("cutoff", cutoff, "count", nvl(systemOpsMapper.countCleanupLogs(cutoff, status)));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> cleanupLogs(Integer beforeDays, Integer status) {
+        LocalDateTime cutoff = resolveCleanupCutoff(beforeDays);
+        validateLogStatus(status);
+        int rows = systemOpsMapper.cleanupLogs(cutoff, status);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("cutoff", cutoff);
+        result.put("deletedCount", rows);
+        return result;
     }
 
     @Override
@@ -213,12 +250,30 @@ public class SystemOpsServiceImpl implements SystemOpsService {
 
     private void validateConfigValue(String key, String value) {
         if (NUMERIC_CONFIG_KEYS.contains(key)) {
+            int parsed;
             try {
-                int parsed = Integer.parseInt(value.trim());
-                if (parsed < 0) throw new NumberFormatException("negative");
+                parsed = Integer.parseInt(value.trim());
             } catch (NumberFormatException e) {
-                throw new BusinessException(ResultCode.BAD_REQUEST, "该配置项必须为非负整数");
+                throw new BusinessException(ResultCode.BAD_REQUEST, "该配置项必须为整数");
             }
+            if (parsed < 0 || (parsed == 0 && !ZERO_ALLOWED_CONFIG_KEYS.contains(key))) {
+                throw new BusinessException(ResultCode.BAD_REQUEST,
+                        ZERO_ALLOWED_CONFIG_KEYS.contains(key) ? "该配置项必须为非负整数" : "该配置项必须为正整数");
+            }
+        }
+    }
+
+    private LocalDateTime resolveCleanupCutoff(Integer beforeDays) {
+        int days = beforeDays == null ? 30 : beforeDays;
+        if (days < 1 || days > 3650) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "清理天数须在 1 ~ 3650 之间");
+        }
+        return LocalDateTime.now().minusDays(days);
+    }
+
+    private void validateLogStatus(Integer status) {
+        if (status != null && status != 0 && status != 1) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "执行状态只能为 0-失败 或 1-成功");
         }
     }
 

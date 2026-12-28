@@ -151,3 +151,18 @@
 - 状态：正文约 1426 中文字；hexo generate 通过；commit 4c29420；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
 - 注意：工作区仍有大量 Java Web 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
 
+## 2026-12-28
+- 文章：`blog-src/source/_posts/crazy-annual-party-2026-12-28.md`
+- 标题：谁懂啊！！！年会点名让我上台表演还连抽八轮全陪跑！！！这抽奖算法怕不是把我的中奖概率编译成0了吧！！！
+- 题材：工作吐槽 / 节日感想 / 公司年会强制报名节目、被点名上台脱口秀与抽奖八轮陪跑（结合随机数种子、ADC 采样、GPIO、HardFault、看门狗、CRC、外部中断等嵌入式梗；与已有全部题材均不重复）
+- 状态：正文约 1302 中文字；hexo generate 通过；commit d157b87；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 注意：本次工作区干净，仅新增该文章，`git add .` 未引入无关文件。
+
+## 2026-12-28（第二次触发）
+- 文章：`blog-src/source/_posts/crazy-spring-festival-tickets-2026-12-28.md`
+- 标题：谁懂啊！！！春运抢票我定了一排闹钟结果连候补队列都挤不进去！！！我一个搞实时调度的当场被现实抢占了！！！
+- 题材：生活琐事 / 春运抢票与候补兑现（结合 RTOS 抢占调度、消息队列阻塞、优先级翻转、看门狗、欠压复位、RTC 等嵌入式梗；与当日年会篇及此前全部题材均不重复）
+- 状态：正文约 1487 中文字；hexo generate 通过；commit 902716d；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 网络备注：github.com 直连 443 多次失败（Connection reset / 超时），socket 探测 140.82.112.3 可达且 curl --resolve 返回 200；用本地 Python CONNECT 代理（127.0.0.1:18443 → 140.82.112.3:443）+ `git -c http.proxy` 推送成功，用完已关闭。
+- 注意：工作区仍有 `.workbuddy` 内部记录改动，沿用只暂存新文章的做法，未执行 `git add .`。
+

@@ -24,7 +24,7 @@
           :total="cinemaTotal"
           storage-key="admin_cinemas"
           export-name="影院资料"
-          :operation-width="200"
+          :operation-width="240"
           @change="loadCinemas"
           @refresh="refreshAll"
         >
@@ -57,7 +57,8 @@
             <el-button link :type="row.status === 1 ? 'warning' : 'success'" @click="changeCinemaStatus(row, row.status === 1 ? 0 : 1)">
               {{ row.status === 1 ? '停业' : '营业' }}
             </el-button>
-            <el-button v-if="row.deletable" link type="danger" @click="handleDeleteCinema(row)">删除</el-button>
+            <el-button link type="danger" :disabled="!row.deletable"
+              :title="row.deleteLockReason || ''" @click="handleDeleteCinema(row)">删除</el-button>
           </template>
         </AdminTable>
       </el-tab-pane>
@@ -73,7 +74,7 @@
           :total="hallTotal"
           storage-key="admin_halls"
           export-name="影厅资料"
-          :operation-width="260"
+          :operation-width="300"
           @change="loadHalls"
           @refresh="refreshAll"
         >
@@ -118,7 +119,8 @@
               {{ row.status === 1 ? '停用' : '启用' }}
             </el-button>
             <el-button link @click="openMatrix(row)">座位矩阵</el-button>
-            <el-button v-if="row.deletable" link type="danger" @click="handleDeleteHall(row)">删除</el-button>
+            <el-button link type="danger" :disabled="!row.deletable"
+              :title="row.deleteLockReason || ''" @click="handleDeleteHall(row)">删除</el-button>
           </template>
         </AdminTable>
       </el-tab-pane>

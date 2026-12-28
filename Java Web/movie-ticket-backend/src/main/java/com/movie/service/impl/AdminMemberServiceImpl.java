@@ -83,6 +83,21 @@ public class AdminMemberServiceImpl implements AdminMemberService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteLevel(Long id) {
+        MemberLevelVO level = requireLevel(id);
+        if ("NORMAL".equals(level.getCode())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "普通会员为基础等级，不可删除");
+        }
+        long used = nvl(memberMapper.countUsersByLevelId(id));
+        if (used > 0) {
+            throw new BusinessException(ResultCode.CONFLICT, "该等级已有 " + used + " 位会员使用，请先调整会员等级");
+        }
+        // member_level.uk_code 不含 deleted，确认无引用后物理删除以释放等级编码
+        memberMapper.deleteLevelById(id);
+    }
+
+    @Override
     public PageResult<MemberUserVO> pageMemberUsers(String keyword, Long levelId, Integer pageNum, Integer pageSize) {
         int page = Math.max(1, pageNum == null ? 1 : pageNum);
         int size = Math.min(100, Math.max(1, pageSize == null ? 10 : pageSize));

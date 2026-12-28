@@ -23,5 +23,8 @@ public interface ShowtimeService {
 
     void lockSeats(Long userId, Long scheduleId, List<Long> seatIds);
 
+    /** 一键解绑当前用户在本场次未下单的临时锁座，返回释放数量 */
+    int unlockMySeats(Long userId, Long scheduleId);
+
     Schedule getSellableSchedule(Long scheduleId);
 }

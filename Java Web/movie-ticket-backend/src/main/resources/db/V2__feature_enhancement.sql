@@ -578,3 +578,62 @@ DROP PROCEDURE IF EXISTS `sp_add_index_if_absent`;
 -- ============================================================================
 -- V2 完成：新建 10 张表、扩展 9 张现有表、补充 11 个索引、写入初始化测试数据
 -- ============================================================================
+
+-- ============================================================================
+-- 六、电子票核验与超时自动过期（零 DDL 结构改动，仅补充配置、权限与索引）
+-- ============================================================================
+INSERT IGNORE INTO `sys_config` (`config_key`, `config_value`, `config_desc`) VALUES
+('ticket.verify.grace.minutes', '0', '场次结束后允许核验的宽限分钟数；超时未核验的电子票自动置为已过期');
+
+INSERT IGNORE INTO `sys_permission` (`id`, `parent_id`, `code`, `name`, `type`, `path`, `sort`, `status`) VALUES
+(127, 0, 'ticket:verify', '电子票核验', 1, '/admin/tickets', 9, 1);
+
+INSERT IGNORE INTO `sys_role_permission` (`role_id`, `permission_id`) VALUES
+(1, 127), (3, 127);
+
+SET @idx_ticket_expire = (SELECT COUNT(1) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ticket' AND INDEX_NAME = 'idx_ticket_status_deleted');
+SET @sql_ticket_expire = IF(@idx_ticket_expire = 0,
+    'CREATE INDEX idx_ticket_status_deleted ON ticket (ticket_status, deleted)', 'SELECT 1');
+PREPARE stmt_ticket_expire FROM @sql_ticket_expire;
+EXECUTE stmt_ticket_expire;
+DEALLOCATE PREPARE stmt_ticket_expire;
+
+SET @idx_schedule_end = (SELECT COUNT(1) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'schedule' AND INDEX_NAME = 'idx_end_time');
+SET @sql_schedule_end = IF(@idx_schedule_end = 0,
+    'CREATE INDEX idx_end_time ON schedule (end_time)', 'SELECT 1');
+PREPARE stmt_schedule_end FROM @sql_schedule_end;
+EXECUTE stmt_schedule_end;
+DEALLOCATE PREPARE stmt_schedule_end;
+
+-- ============================================================================
+-- 七、退票规则配置（refund_rule）管理权限
+-- ============================================================================
+INSERT IGNORE INTO `sys_permission` (`id`, `parent_id`, `code`, `name`, `type`, `path`, `sort`, `status`) VALUES
+(128, 0, 'refund:rule', '退票规则', 1, '/admin/refund-rules', 10, 1);
+
+INSERT IGNORE INTO `sys_role_permission` (`role_id`, `permission_id`) VALUES
+(1, 128), (3, 128), (4, 128);
+
+-- ============================================================================
+-- 八、系统配置键名统一：补齐代码实际读取的改签时限，并标注重复/废弃键
+-- ============================================================================
+INSERT IGNORE INTO `sys_config` (`config_key`, `config_value`, `config_desc`) VALUES
+('order.change.hours.before', '2', '改签须距原场次及目标场次开场至少 N 小时（正整数）');
+
+UPDATE `sys_config`
+   SET `config_desc` = '已废弃，实际生效键为 seat.lock.minutes（座位临时锁定时长）'
+ WHERE `config_key` = 'order.lock.minutes';
+
+UPDATE `sys_config`
+   SET `config_desc` = '已废弃，实际生效键为 order.expire.minutes（订单支付超时分钟数）'
+ WHERE `config_key` = 'order.pay.timeout.minutes';
+
+UPDATE `sys_config`
+   SET `config_desc` = '单笔订单最多购票数量（正整数，下单与选座均生效）'
+ WHERE `config_key` = 'order.max.seats';
+
+UPDATE `sys_config`
+   SET `config_desc` = '单笔订单最多改签次数（正整数，默认 2 次）'
+ WHERE `config_key` = 'order.change.max.times';

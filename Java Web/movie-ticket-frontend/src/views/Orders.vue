@@ -61,9 +61,15 @@
           <el-button size="small" @click="goDetail(row.orderNo)">查看详情</el-button>
           <el-button v-if="row.orderStatus === 1" type="primary" size="small" @click="goDetail(row.orderNo)">去支付</el-button>
           <el-button v-if="row.orderStatus === 1" size="small" :loading="cancellingNo === row.orderNo" @click="handleCancel(row)">取消订单</el-button>
-          <el-button v-if="row.orderStatus === 2" type="primary" plain size="small" @click="router.push(`/changes?orderNo=${row.orderNo}`)">改签</el-button>
-          <el-button v-if="row.orderStatus === 2" type="warning" plain size="small" @click="goDetail(row.orderNo)">申请退票 / 电子票</el-button>
+          <template v-if="row.orderStatus === 2 && !isScheduleEnded(row)">
+            <el-button type="primary" plain size="small" @click="router.push(`/changes?orderNo=${row.orderNo}`)">改签</el-button>
+            <el-button type="warning" plain size="small" @click="goDetail(row.orderNo)">申请退票 / 电子票</el-button>
+          </template>
+          <el-button v-if="row.orderStatus === 2 && isScheduleEnded(row)" type="warning" plain size="small" @click="goDetail(row.orderNo)">查看电子票 / 删除</el-button>
           <el-button v-if="row.orderStatus === 5 && row.movieId" size="small" plain @click="router.push(`/movies/${row.movieId}#reviews`)">评价影片</el-button>
+          <el-button type="danger" plain size="small" :disabled="row.orderStatus === 2 && !isScheduleEnded(row)"
+            :title="row.orderStatus === 2 && !isScheduleEnded(row) ? '已支付订单请先退票，完成后再删除' : ''"
+            :loading="deletingNo === row.orderNo" @click="handleDelete(row)">删除订单</el-button>
         </div>
       </article>
     </div>
@@ -90,7 +96,7 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getOrders, cancelOrder } from '@/api/order'
+import { getOrders, cancelOrder, deleteOrder } from '@/api/order'
 import { queryAlipayPay } from '@/api/alipay'
 import PageHeader from '@/components/PageHeader.vue'
 import OrderStatusTag from '@/components/OrderStatusTag.vue'
@@ -107,6 +113,7 @@ const pageSize = ref(10)
 const orderStatus = ref(null)
 const keyword = ref('')
 const cancellingNo = ref('')
+const deletingNo = ref('')
 const payStatusText = ref('')
 const payRefreshing = ref(false)
 const payPolling = ref(false)
@@ -140,6 +147,13 @@ function seatCodes(row) {
 
 function goDetail(orderNo) {
   router.push(`/orders/${orderNo}`)
+}
+
+function isScheduleEnded(row) {
+  if (!row?.startTime) return false
+  const end = row.endTime || row.startTime
+  const endMs = new Date(String(end).replace(' ', 'T')).getTime()
+  return Number.isFinite(endMs) && Date.now() >= endMs
 }
 
 function pickStatus(value) {
@@ -191,6 +205,30 @@ async function handleCancel(row) {
     // 统一由响应拦截器提示
   } finally {
     cancellingNo.value = ''
+  }
+}
+
+async function handleDelete(row) {
+  const tip = row.orderStatus === 1
+    ? `确认删除订单 ${row.orderNo} 吗？将释放锁定座位并退回优惠券，删除后不可恢复。`
+    : `确认删除订单 ${row.orderNo} 吗？仅从订单列表移除，支付、电子票与退款记录保留用于对账，删除后不可恢复。`
+  try {
+    await ElMessageBox.confirm(tip, '删除订单', {
+      type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消'
+    })
+  } catch (e) {
+    return
+  }
+  deletingNo.value = row.orderNo
+  try {
+    await deleteOrder(row.orderNo)
+    ElMessage.success('订单已删除')
+    if (orders.value.length === 1 && pageNum.value > 1) pageNum.value -= 1
+    await loadOrders()
+  } catch (e) {
+    // 统一由响应拦截器提示
+  } finally {
+    deletingNo.value = ''
   }
 }
 

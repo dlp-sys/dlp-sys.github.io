@@ -3,6 +3,7 @@ package com.movie.task;
 import com.movie.mapper.ScheduleMapper;
 import com.movie.mapper.ScheduleSeatMapper;
 import com.movie.service.OrderService;
+import com.movie.service.TicketService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -19,6 +20,7 @@ public class OrderTimeoutTask {
     private final ScheduleSeatMapper scheduleSeatMapper;
     private final OrderService orderService;
     private final ScheduleMapper scheduleMapper;
+    private final TicketService ticketService;
 
     @Scheduled(fixedDelay = 60000, initialDelay = 10000)
     public void releaseExpiredLocks() {
@@ -42,6 +44,15 @@ public class OrderTimeoutTask {
         int started = scheduleMapper.markStartedSchedules();
         if (ended > 0 || started > 0) {
             log.info("场次状态更新: 已开场 {} 个, 已结束 {} 个", started, ended);
+        }
+    }
+
+    /** 按当前日期时间自动过期超时未核验的电子票 */
+    @Scheduled(fixedDelay = 60000, initialDelay = 25000)
+    public void expireOverdueTickets() {
+        int expired = ticketService.expireOverdueTickets();
+        if (expired > 0) {
+            log.info("超时未核验电子票自动过期: {} 张", expired);
         }
     }
 }

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -63,5 +64,31 @@ public class AdminLogController {
     public Result<OperationLog> getDetail(@PathVariable Long id) {
         SecurityUtils.requireAdmin();
         return Result.success(systemOpsService.getLogDetail(id));
+    }
+
+    @Operation(summary = "预览待清理的历史操作日志")
+    @GetMapping("/cleanup/preview")
+    public Result<Map<String, Object>> previewCleanup(
+            @RequestParam(defaultValue = "30") Integer beforeDays,
+            @RequestParam(required = false) Integer status) {
+        SecurityUtils.requireAdmin();
+        return Result.success(systemOpsService.previewLogCleanup(beforeDays, status));
+    }
+
+    @Operation(summary = "清理指定天数之前的操作日志")
+    @DeleteMapping("/cleanup")
+    public Result<Map<String, Object>> cleanup(
+            @RequestParam(defaultValue = "30") Integer beforeDays,
+            @RequestParam(required = false) Integer status) {
+        SecurityUtils.requireAdmin();
+        return Result.success(systemOpsService.cleanupLogs(beforeDays, status));
+    }
+
+    @Operation(summary = "删除单条操作日志")
+    @DeleteMapping("/{id}")
+    public Result<Object> deleteLog(@PathVariable Long id) {
+        SecurityUtils.requireAdmin();
+        systemOpsService.deleteLog(id);
+        return Result.success();
     }
 }

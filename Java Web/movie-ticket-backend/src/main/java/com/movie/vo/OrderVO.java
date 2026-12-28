@@ -37,6 +37,14 @@ public class OrderVO implements Serializable {
     /** 优惠券名称（仅用于展示） */
     private String couponName;
     private Integer orderStatus;
+    /** 是否按场次放映时间或支付时限判定为过期（展示态，不改变数据库原状态与财务记录） */
+    private Boolean expired;
+    /** 订单过期原因（场次已结束 / 支付超时等） */
+    private String expireReason;
+    /** 管理员是否允许删除该订单（展示态，与批量删除校验口径一致） */
+    private Boolean deletable;
+    /** 不允许删除时的原因说明 */
+    private String deleteLockReason;
     private Integer payStatus;
     private LocalDateTime payTime;
     private LocalDateTime cancelTime;

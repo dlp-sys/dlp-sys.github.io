@@ -1,6 +1,7 @@
 package com.movie.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.movie.common.UserContext;
 import com.movie.entity.Cinema;
 import com.movie.entity.Hall;
 import com.movie.entity.Movie;
@@ -84,8 +85,60 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         vo.setRowCount(hall == null ? null : hall.getRowCount());
         vo.setColumnCount(hall == null ? null : hall.getColumnCount());
         vo.setPrice(schedule.getPrice());
-        vo.setSeats(scheduleSeatMapper.selectSeatVOs(scheduleId));
+        boolean sellable = Integer.valueOf(ScheduleStatusEnum.SELLING.getCode()).equals(schedule.getStatus())
+                && !Integer.valueOf(2).equals(schedule.getSaleStatus())
+                && schedule.getStartTime().isAfter(LocalDateTime.now());
+        vo.setSellable(sellable);
+        vo.setSellableLockReason(sellable ? null : sellableLockReason(schedule));
+        Long currentUserId = UserContext.isLogin() ? UserContext.get().userId() : null;
+        int defaultLockMinutes = systemConfigService.getInt("seat.lock.minutes", 10);
+        List<SeatVO> seats = scheduleSeatMapper.selectSeatVOs(scheduleId);
+        seats.forEach(seat -> fillSeatLockReason(seat, currentUserId, sellable, defaultLockMinutes));
+        vo.setSeats(seats);
         return vo;
+    }
+
+    private String sellableLockReason(Schedule schedule) {
+        if (Integer.valueOf(2).equals(schedule.getSaleStatus())) {
+            return "该场次已停售，无法锁座或下单";
+        }
+        if (!schedule.getStartTime().isAfter(LocalDateTime.now())) {
+            return "该场次已开场或已结束，无法锁座或下单";
+        }
+        if (!Integer.valueOf(ScheduleStatusEnum.SELLING.getCode()).equals(schedule.getStatus())) {
+            return "该场次当前状态不可售票，无法锁座或下单";
+        }
+        return "该场次暂不可售票";
+    }
+
+    private void fillSeatLockReason(SeatVO seat, Long currentUserId, boolean sellable, int lockMinutes) {
+        boolean mine = currentUserId != null && currentUserId.equals(seat.getLockUserId());
+        seat.setMine(mine);
+        String reason;
+        switch (seat.getStatus() == null ? -1 : seat.getStatus()) {
+            case 1 -> {
+                if (mine) {
+                    LocalDateTime expire = seat.getLockExpireTime();
+                    reason = expire != null && expire.isAfter(LocalDateTime.now())
+                            ? "您已临时锁定该座位，剩余约 " + Math.max(1, java.time.Duration.between(LocalDateTime.now(), expire).toMinutes())
+                            + " 分钟；可下单或点击「一键解绑」释放"
+                            : "您锁定的座位已超时，系统即将自动释放";
+                } else if (seat.getOrderId() != null) {
+                    reason = "该座位已被订单占用，等待出票或支付";
+                } else {
+                    reason = "已被其他用户临时锁定（约 " + lockMinutes + " 分钟后自动释放），请稍后刷新";
+                }
+            }
+            case 2 -> reason = "该座位已售出，不可选择";
+            case 3 -> reason = "该座位已退票，可重新选择";
+            case 4 -> reason = "该座位维修或不可售，无法选择";
+            case 0 -> reason = "可选座位";
+            default -> reason = "座位状态未知，暂不可选";
+        }
+        if (!sellable && (seat.getStatus() == null || (seat.getStatus() != 1 && seat.getStatus() != 2 && seat.getStatus() != 4))) {
+            reason += "；当前场次已停止售票";
+        }
+        seat.setLockReason(reason);
     }
 
     @Override
@@ -101,7 +154,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         releaseExpiredLocks(scheduleId);
 
         List<Long> uniqueSeatIds = normalizeSeatIds(seatIds);
-        int maxTickets = systemConfigService.getInt("order.max.tickets", 6);
+        int maxTickets = systemConfigService.getInt("order.max.seats", systemConfigService.getInt("order.max.tickets", 6));
         if (uniqueSeatIds.size() > maxTickets) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "单笔订单最多购买 " + maxTickets + " 张票");
         }
@@ -141,6 +194,17 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                         "座位 " + row.getSeatCode() + " 刚刚被其他用户占用，请重新选座");
             }
         }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int unlockMySeats(Long userId, Long scheduleId) {
+        Schedule schedule = scheduleMapper.selectById(scheduleId);
+        if (schedule == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "场次不存在");
+        }
+        releaseExpiredLocks(scheduleId);
+        return scheduleSeatMapper.releaseMySeatLocks(scheduleId, userId);
     }
 
     @Override

@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 排片场次与选座锁座接口
@@ -55,5 +56,12 @@ public class ScheduleController {
     public Result<Object> lockSeats(@PathVariable Long id, @Valid @RequestBody SeatLockDTO dto) {
         showtimeService.lockSeats(SecurityUtils.getUserId(), id, dto.getSeatIds());
         return Result.success();
+    }
+
+    @Operation(summary = "一键解绑当前用户在本场次未下单的临时锁座（需登录）")
+    @PostMapping("/{id}/seats/unlock")
+    public Result<Map<String, Object>> unlockMySeats(@PathVariable Long id) {
+        int released = showtimeService.unlockMySeats(SecurityUtils.getUserId(), id);
+        return Result.success(Map.of("released", released));
     }
 }

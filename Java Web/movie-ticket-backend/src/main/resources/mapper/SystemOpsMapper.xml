@@ -63,6 +63,25 @@
         FROM operation_log l WHERE l.id = #{id}
     </select>
 
+    <delete id="deleteLogById">
+        DELETE FROM operation_log WHERE id = #{id}
+    </delete>
+
+    <sql id="cleanupLogWhere">
+        WHERE create_time &lt; #{cutoff}
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+    </sql>
+
+    <select id="countCleanupLogs" resultType="java.lang.Long">
+        SELECT COUNT(1) FROM operation_log <include refid="cleanupLogWhere"/>
+    </select>
+
+    <delete id="cleanupLogs">
+        DELETE FROM operation_log <include refid="cleanupLogWhere"/>
+    </delete>
+
     <!-- ==================== 统计与导出 ==================== -->
     <select id="overviewStats" resultType="java.util.Map">
         SELECT
@@ -76,10 +95,12 @@
                 <if test="endDate != null and endDate != ''"> AND DATE(o.pay_time) &lt;= #{endDate} </if>
             ) AS boxOffice,
             (SELECT COUNT(1) FROM refund_record rr WHERE rr.deleted = 0 AND rr.refund_status = 1
+                AND EXISTS (SELECT 1 FROM orders o WHERE o.order_no = rr.order_no AND o.deleted = 0)
                 <if test="startDate != null and startDate != ''"> AND DATE(rr.audit_time) &gt;= #{startDate} </if>
                 <if test="endDate != null and endDate != ''"> AND DATE(rr.audit_time) &lt;= #{endDate} </if>
             ) AS refundCount,
             (SELECT COALESCE(SUM(rr.amount), 0) FROM refund_record rr WHERE rr.deleted = 0 AND rr.refund_status = 1
+                AND EXISTS (SELECT 1 FROM orders o WHERE o.order_no = rr.order_no AND o.deleted = 0)
                 <if test="startDate != null and startDate != ''"> AND DATE(rr.audit_time) &gt;= #{startDate} </if>
                 <if test="endDate != null and endDate != ''"> AND DATE(rr.audit_time) &lt;= #{endDate} </if>
             ) AS refundAmount,

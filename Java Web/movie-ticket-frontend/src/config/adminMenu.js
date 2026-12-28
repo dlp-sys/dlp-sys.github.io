@@ -34,6 +34,8 @@ export const ADMIN_MENU = [
     items: [
       { path: '/admin/orders', title: '订单管理', icon: 'Tickets', permission: 'order:list', roles: [], ready: true, batch: 'M6' },
       { path: '/admin/refunds', title: '退票审核', icon: 'RefreshLeft', permission: 'refund:audit', roles: [], ready: true, batch: 'M6' },
+      { path: '/admin/refund-rules', title: '退票规则', icon: 'Setting', permission: 'refund:rule', roles: [], ready: true, batch: 'RULE' },
+      { path: '/admin/tickets', title: '电子票核验', icon: 'Scan', permission: 'ticket:verify', roles: [], ready: true, batch: 'TICKET' },
       { path: '/admin/changes', title: '改签记录', icon: 'Sort', permission: 'change:list', roles: [], ready: true, batch: 'V2' }
     ]
   },

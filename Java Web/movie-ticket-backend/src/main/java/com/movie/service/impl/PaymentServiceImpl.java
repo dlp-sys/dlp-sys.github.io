@@ -170,6 +170,7 @@ public class PaymentServiceImpl implements PaymentService {
     private Orders requireOwnedOrder(Long userId, String orderNo) {
         Orders order = ordersMapper.selectOne(Wrappers.<Orders>lambdaQuery()
                 .eq(Orders::getOrderNo, orderNo)
+                .eq(Orders::getDeleted, 0)
                 .last("LIMIT 1"));
         if (order == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "订单不存在");

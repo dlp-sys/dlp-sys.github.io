@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.movie.mapper.UserDeleteMapper">
+
+    <select id="countUserReferences" resultType="java.lang.Long">
+        SELECT
+            (SELECT COUNT(1) FROM orders WHERE user_id = #{userId} AND deleted = 0)
+            + (SELECT COUNT(1) FROM payment_record WHERE user_id = #{userId} AND deleted = 0)
+            + (SELECT COUNT(1) FROM schedule_change WHERE user_id = #{userId} AND deleted = 0)
+            + (SELECT COUNT(1) FROM schedule_seat WHERE lock_user_id = #{userId} AND deleted = 0 AND status = 1)
+            AS ref_count
+    </select>
+
+    <update id="softDeleteUser">
+        UPDATE sys_user
+        SET deleted = 1,
+            status = 0,
+            username = CONCAT('deleted_', id),
+            phone = CONCAT('D', id)
+        WHERE id = #{id} AND deleted = 0
+    </update>
+
+    <delete id="deleteUserRoles">
+        DELETE FROM sys_user_role WHERE user_id = #{userId}
+    </delete>
+
+</mapper>

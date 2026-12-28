@@ -63,4 +63,10 @@ public interface MemberMapper {
 
     /** 管理端手工设置用户会员等级 */
     int updateUserLevel(@Param("userId") Long userId, @Param("levelId") Long levelId);
+
+    /** 统计引用该会员等级的用户数 */
+    Long countUsersByLevelId(@Param("levelId") Long levelId);
+
+    /** 物理删除会员等级（uk_code 不含 deleted，引用检查通过后物理删除） */
+    int deleteLevelById(@Param("id") Long id);
 }

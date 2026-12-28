@@ -21,6 +21,9 @@ public class MovieQuery extends PageQuery {
     /** 上映状态：0-待上映，1-热映中，2-已下映 */
     private Integer status;
 
+    /** 仅查询已过期电影：status=2 或没有未结束（end_time > NOW()）的排片场次 */
+    private Boolean expiredOnly;
+
     /** 最低评分 */
     private BigDecimal minScore;
 

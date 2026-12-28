@@ -21,8 +21,20 @@
             style="width: 210px" @keyup.enter="locateSeat" />
           <el-button size="small" @click="locateSeat">定位</el-button>
           <el-button size="small" :disabled="!selectedIds.length" @click="clearSelection">清空选择</el-button>
+          <el-tooltip :content="unlockTooltip" placement="top">
+            <span class="tooltip-trigger">
+              <el-button size="small" type="warning" plain :disabled="!myLockedCount || unlocking" :loading="unlocking" @click="handleUnlock">
+                一键解绑锁定座位{{ myLockedCount ? `（${myLockedCount}）` : '' }}
+              </el-button>
+            </span>
+          </el-tooltip>
         </div>
       </section>
+
+      <div v-if="seatMap.sellable === false" class="sellable-hint">
+        <el-icon><Lock /></el-icon>
+        <span>{{ seatMap.sellableLockReason || '当前场次不可售票，所有座位均无法锁定或下单' }}</span>
+      </div>
 
       <!-- 屏幕方向 -->
       <section class="ui-surface seat-stage">
@@ -35,20 +47,21 @@
           <div class="seat-matrix" :style="{ transform: `scale(${zoom})` }">
             <div v-for="row in rows" :key="row.rowNo" class="seat-row">
               <span class="row-label">{{ row.rowNo }}排</span>
-              <button
-                v-for="seat in row.seats"
-                :key="seat.seatId"
-                :ref="el => setSeatRef(seat.seatId, el)"
-                type="button"
-                class="seat"
-                :class="[seatClass(seat), { 'is-focused': focusedSeatId === seat.seatId }]"
-                :disabled="!isSelectable(seat)"
-                :title="`${seat.seatCode} · ${statusText(seat.status)}${seatTypeText(seat.seatType)}`"
-                @click="toggleSeat(seat)"
-              >
-                <span class="seat-no">{{ seat.columnNo }}</span>
-                <span v-if="seat.seatType" class="seat-type">{{ seat.seatType === 2 ? 'V' : (seat.seatType === 3 ? 'A' : '♥') }}</span>
-              </button>
+              <el-tooltip v-for="seat in row.seats" :key="seat.seatId"
+                :content="`${seat.seatCode} · ${seatLockReason(seat)}`" placement="top" :show-after="150">
+                <button
+                  :ref="el => setSeatRef(seat.seatId, el)"
+                  type="button"
+                  class="seat"
+                  :class="[seatClass(seat), { 'is-focused': focusedSeatId === seat.seatId, 'is-blocked': !isSelectable(seat) }]"
+                  :aria-disabled="!isSelectable(seat)"
+                  :title="`${seat.seatCode} · ${seatLockReason(seat)}`"
+                  @click="toggleSeat(seat)"
+                >
+                  <span class="seat-no">{{ seat.columnNo }}</span>
+                  <span v-if="seat.seatType" class="seat-type">{{ seat.seatType === 2 ? 'V' : (seat.seatType === 3 ? 'A' : '♥') }}</span>
+                </button>
+              </el-tooltip>
               <span class="row-label row-label--right">{{ row.rowNo }}排</span>
             </div>
           </div>
@@ -62,7 +75,16 @@
           <span><i class="dot accessible" />无障碍</span>
           <span><i class="dot sold" />已售/锁定</span>
           <span><i class="dot disabled" />维修/不可售</span>
-          <span class="legend-tip">♥ 情侣座 · V VIP座 · A 无障碍座</span>
+          <span class="legend-tip">♥ 情侣座 · V VIP座 · A 无障碍座；悬停或点击座位可查看锁定原因</span>
+        </div>
+
+        <div v-if="lockedSeatInfo" class="lock-reason-bar">
+          <el-icon><Lock /></el-icon>
+          <span><b>{{ lockedSeatInfo.seatCode }}</b> · {{ seatLockReason(lockedSeatInfo) }}</span>
+          <el-button v-if="lockedSeatInfo.mine" link type="warning" size="small" :loading="unlocking" @click="handleUnlock">
+            一键解绑
+          </el-button>
+          <el-button link size="small" @click="lockedSeatInfo = null">关闭</el-button>
         </div>
       </section>
     </template>
@@ -159,7 +181,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getSeatMap, lockSeats, createOrder } from '@/api/order'
+import { getSeatMap, lockSeats, unlockMySeats, createOrder } from '@/api/order'
 import { getAvailableCoupons } from '@/api/coupon'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -172,7 +194,9 @@ const router = useRouter()
 const scheduleId = Number(route.params.scheduleId)
 const loading = ref(false)
 const locking = ref(false)
+const unlocking = ref(false)
 const submitting = ref(false)
+const lockedSeatInfo = ref(null)
 const seatMap = ref(null)
 const selectedIds = ref([])
 const confirmDialog = ref(false)
@@ -183,6 +207,12 @@ const selectedSeatCodes = computed(() =>
     .sort()
 )
 const lockExpireAt = ref(null)
+const myLockedCount = computed(() =>
+  (seatMap.value?.seats || []).filter(s => s.mine && s.status === 1).length)
+const unlockTooltip = computed(() =>
+  myLockedCount.value
+    ? `释放您在本场次临时锁定的 ${myLockedCount.value} 个座位（未下单的锁座）`
+    : '当前没有您临时锁定的座位，可先点「临时锁座」')
 const now = ref(Date.now())
 const zoom = ref(1)
 const quickCode = ref('')
@@ -304,6 +334,10 @@ function statusText(status) {
   return { 0: '可选', 1: '已锁定', 2: '已售出', 3: '已退票（可选）', 4: '维修不可售' }[status] || '未知'
 }
 
+function seatLockReason(seat) {
+  return seat?.lockReason || statusText(seat?.status)
+}
+
 function seatTypeText(type) {
   return { 1: ' · 情侣座', 2: ' · VIP座', 3: ' · 无障碍座' }[type] || ''
 }
@@ -322,7 +356,10 @@ function seatClass(seat) {
 }
 
 function toggleSeat(seat) {
-  if (!isSelectable(seat)) return
+  if (!isSelectable(seat)) {
+    lockedSeatInfo.value = seat
+    return
+  }
   const idx = selectedIds.value.indexOf(seat.seatId)
   if (idx >= 0) {
     selectedIds.value.splice(idx, 1)
@@ -359,10 +396,30 @@ async function loadSeatMap() {
   loading.value = true
   try {
     seatMap.value = await getSeatMap(scheduleId)
+    if (lockedSeatInfo.value) {
+      lockedSeatInfo.value = (seatMap.value?.seats || []).find(s => s.seatId === lockedSeatInfo.value.seatId) || null
+    }
   } catch (e) {
     // 统一由响应拦截器提示
   } finally {
     loading.value = false
+  }
+}
+
+async function handleUnlock() {
+  unlocking.value = true
+  try {
+    const res = await unlockMySeats(scheduleId)
+    // 解绑后原选中座位可能已经释放，清空已选避免误下单
+    clearSelection()
+    lockedSeatInfo.value = null
+    lockExpireAt.value = null
+    ElMessage.success(res?.released ? `已一键解绑 ${res.released} 个临时锁定座位` : '当前没有可解绑的临时锁座')
+    await loadSeatMap()
+  } catch (e) {
+    // 统一由响应拦截器提示
+  } finally {
+    unlocking.value = false
   }
 }
 
@@ -447,7 +504,11 @@ onBeforeUnmount(() => {
   transition: transform 0.12s, box-shadow 0.12s;
   display: flex; align-items: center; justify-content: center;
 }
-.seat:not(:disabled):hover { transform: translateY(-2px); }
+.seat:not(.is-blocked):hover { transform: translateY(-2px); }
+.tooltip-trigger { display: inline-flex; }
+.sellable-hint { display: flex; align-items: center; gap: 8px; margin-bottom: var(--space-3); padding: 10px var(--space-4); border-radius: var(--radius-sm); background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: var(--text-primary); font-size: var(--font-sm); }
+.lock-reason-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: var(--space-4); padding: 10px 12px; border-radius: var(--radius-sm); background: var(--ui-surface-2); border: 1px solid var(--ui-border); color: var(--ui-text); font-size: var(--font-sm); }
+.lock-reason-bar span { flex: 1; min-width: 180px; }
 /* V1.0 座位图 7 态配色：颜色 + 图形/文字双重区分（WCAG AA） */
 .seat.available { background: var(--seat-available); border-color: var(--seat-available); color: var(--seat-available-text); }
 .seat.available.vip { background: var(--seat-vip); border-color: var(--seat-vip); color: var(--seat-vip-text); }

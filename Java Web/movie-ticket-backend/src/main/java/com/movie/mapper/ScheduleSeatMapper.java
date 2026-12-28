@@ -31,6 +31,11 @@ public interface ScheduleSeatMapper extends BaseMapper<ScheduleSeat> {
     int releaseExpiredLocksForSchedule(@Param("scheduleId") Long scheduleId);
 
     /**
+     * 一键解绑：释放当前用户在本场次未下单的临时锁座
+     */
+    int releaseMySeatLocks(@Param("scheduleId") Long scheduleId, @Param("userId") Long userId);
+
+    /**
      * 订单取消/超时后释放其占用的锁定座位
      */
     int releaseOrderLocks(@Param("orderId") Long orderId);

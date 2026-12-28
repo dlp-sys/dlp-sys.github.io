@@ -1,5 +1,6 @@
 package com.movie.vo;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -23,4 +24,18 @@ public class SeatVO implements Serializable {
     private Integer status;
 
     private LocalDateTime lockExpireTime;
+
+    /** 锁座用户ID（仅服务端计算是否本人锁座，不返回前端） */
+    @JsonIgnore
+    private Long lockUserId;
+
+    /** 占用订单ID（仅服务端识别锁座来源，不返回前端） */
+    @JsonIgnore
+    private Long orderId;
+
+    /** 是否为当前登录用户临时锁定的座位 */
+    private Boolean mine;
+
+    /** 座位不可选/被锁定的具体原因（前端悬停或点击时展示） */
+    private String lockReason;
 }

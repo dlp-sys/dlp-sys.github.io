@@ -66,4 +66,7 @@ public interface ChangeMapper {
                               @Param("payStatus") Integer payStatus,
                               @Param("operatorId") Long operatorId,
                               @Param("remark") String remark);
+
+    /** 逻辑删除改签记录（仅允许删除已结清或无差额的记录） */
+    int deleteChangeById(@Param("id") Long id);
 }

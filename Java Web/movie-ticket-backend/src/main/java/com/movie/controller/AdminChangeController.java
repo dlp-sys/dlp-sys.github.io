@@ -8,6 +8,7 @@ import com.movie.vo.ChangeVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,5 +53,13 @@ public class AdminChangeController {
     public Result<ChangeVO> settleChange(@PathVariable Long id, @RequestParam(defaultValue = "true") Boolean approve) {
         SecurityUtils.requireAdmin();
         return Result.success(changeService.settleChange(id, approve));
+    }
+
+    @Operation(summary = "删除改签记录（待结算差额记录不可删除）")
+    @DeleteMapping("/{id}")
+    public Result<Object> deleteChange(@PathVariable Long id) {
+        SecurityUtils.requireAdmin();
+        changeService.deleteChange(id);
+        return Result.success();
     }
 }

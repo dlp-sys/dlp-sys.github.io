@@ -21,6 +21,7 @@ public interface MovieMapper extends BaseMapper<Movie> {
                                        @Param("name") String name,
                                        @Param("categoryId") Long categoryId,
                                        @Param("status") Integer status,
+                                       @Param("expiredOnly") Boolean expiredOnly,
                                        @Param("minScore") BigDecimal minScore,
                                        @Param("releaseStartDate") LocalDate releaseStartDate,
                                        @Param("releaseEndDate") LocalDate releaseEndDate,
@@ -28,6 +29,18 @@ public interface MovieMapper extends BaseMapper<Movie> {
                                        @Param("ascending") boolean ascending);
 
     AdminMovieVO selectAdminMovieById(@Param("movieId") Long movieId);
+
+    /** 查询全部已过期电影（用于一键解绑与一键删除） */
+    List<AdminMovieVO> listExpiredMovies();
+
+    /** 一键解绑：逻辑清除电影的收藏/想看/评价及点赞关联 */
+    int unbindFavorites(@Param("movieId") Long movieId);
+
+    int unbindWishes(@Param("movieId") Long movieId);
+
+    int unbindReviews(@Param("movieId") Long movieId);
+
+    int unbindReviewLikes(@Param("movieId") Long movieId);
 
     Long countSchedules(@Param("movieId") Long movieId);
 

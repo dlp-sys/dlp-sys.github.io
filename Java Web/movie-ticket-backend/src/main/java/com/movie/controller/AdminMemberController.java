@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -71,6 +72,14 @@ public class AdminMemberController {
     public Result<MemberLevelVO> updateLevelStatus(@PathVariable Long id, @RequestParam Integer status) {
         SecurityUtils.requireAdmin();
         return Result.success(adminMemberService.updateLevelStatus(id, status));
+    }
+
+    @Operation(summary = "删除会员等级（基础等级或已有会员引用时拒绝）")
+    @DeleteMapping("/levels/{id}")
+    public Result<Object> deleteLevel(@PathVariable Long id) {
+        SecurityUtils.requireAdmin();
+        adminMemberService.deleteLevel(id);
+        return Result.success();
     }
 
     @Operation(summary = "分页查询会员用户（等级、积分与消费汇总）")

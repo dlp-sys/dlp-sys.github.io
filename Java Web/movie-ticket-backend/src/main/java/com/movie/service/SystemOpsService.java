@@ -27,6 +27,12 @@ public interface SystemOpsService {
 
     OperationLog getLogDetail(Long id);
 
+    void deleteLog(Long id);
+
+    Map<String, Object> previewLogCleanup(Integer beforeDays, Integer status);
+
+    Map<String, Object> cleanupLogs(Integer beforeDays, Integer status);
+
     // 统计与导出
     Map<String, Object> getStatistics(String startDate, String endDate);
 

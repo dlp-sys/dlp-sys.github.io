@@ -8,10 +8,13 @@ import com.movie.dto.MovieCategorySaveDTO;
 import com.movie.dto.MovieSaveDTO;
 import com.movie.entity.Movie;
 import com.movie.entity.MovieCategory;
+import com.movie.entity.Schedule;
 import com.movie.enums.ResultCode;
 import com.movie.exception.BusinessException;
 import com.movie.mapper.MovieCategoryMapper;
 import com.movie.mapper.MovieMapper;
+import com.movie.mapper.ScheduleMapper;
+import com.movie.mapper.ScheduleSeatMapper;
 import com.movie.query.MovieQuery;
 import com.movie.service.AdminMovieService;
 import com.movie.vo.AdminMovieVO;
@@ -27,6 +30,8 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,6 +52,8 @@ public class AdminMovieServiceImpl implements AdminMovieService {
 
     private final MovieMapper movieMapper;
     private final MovieCategoryMapper movieCategoryMapper;
+    private final ScheduleMapper scheduleMapper;
+    private final ScheduleSeatMapper scheduleSeatMapper;
 
     @Value("${app.upload-dir:./uploads}")
     private String uploadDir;
@@ -64,9 +71,9 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         }
         IPage<AdminMovieVO> page = new Page<>(query.getPageNum(), query.getPageSize());
         List<AdminMovieVO> rows = movieMapper.pageAdminMovies(
-                page, query.getName(), query.getCategoryId(), query.getStatus(), query.getMinScore(),
-                query.getReleaseStartDate(), query.getReleaseEndDate(), sortBy, query.isAscending());
-        rows.forEach(this::fillDeletable);
+                page, query.getName(), query.getCategoryId(), query.getStatus(), query.getExpiredOnly(),
+                query.getMinScore(), query.getReleaseStartDate(), query.getReleaseEndDate(), sortBy, query.isAscending());
+        rows.forEach(this::fillDerived);
         return PageResult.of(rows, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
@@ -160,6 +167,111 @@ public class AdminMovieServiceImpl implements AdminMovieService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> deleteExpiredMovies() {
+        List<AdminMovieVO> expired = movieMapper.listExpiredMovies();
+        List<Map<String, Object>> deleted = new ArrayList<>();
+        List<Map<String, Object>> skipped = new ArrayList<>();
+        for (AdminMovieVO vo : expired) {
+            fillDerived(vo);
+            if (Boolean.TRUE.equals(vo.getDeletable())) {
+                movieMapper.deleteById(vo.getId());
+                deleted.add(Map.of("id", vo.getId(), "name", vo.getName()));
+            } else {
+                skipped.add(Map.of("id", vo.getId(), "name", vo.getName(),
+                        "reason", vo.getDeleteLockReason() == null ? "存在关联引用" : vo.getDeleteLockReason()));
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", expired.size());
+        result.put("deletedCount", deleted.size());
+        result.put("skippedCount", skipped.size());
+        result.put("deleted", deleted);
+        result.put("skipped", skipped);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> unbindMovie(Long id) {
+        requireMovie(id);
+        return doUnbind(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> unbindExpiredMovies() {
+        List<AdminMovieVO> expired = movieMapper.listExpiredMovies();
+        int favorites = 0, wishes = 0, reviews = 0, reviewLikes = 0, schedules = 0;
+        List<Map<String, Object>> locked = new ArrayList<>();
+        int deletableCount = 0;
+        for (AdminMovieVO vo : expired) {
+            Map<String, Object> one = doUnbind(vo.getId());
+            favorites += (Integer) one.get("unboundFavorites");
+            wishes += (Integer) one.get("unboundWishes");
+            reviews += (Integer) one.get("unboundReviews");
+            reviewLikes += (Integer) one.get("unboundReviewLikes");
+            schedules += (Integer) one.get("unboundSchedules");
+            if (Boolean.TRUE.equals(one.get("deletable"))) {
+                deletableCount++;
+            } else {
+                locked.add(Map.of("id", vo.getId(), "name", vo.getName(),
+                        "reason", one.get("deleteLockReason") == null ? "存在关联引用" : one.get("deleteLockReason")));
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("movieCount", expired.size());
+        result.put("unboundFavorites", favorites);
+        result.put("unboundWishes", wishes);
+        result.put("unboundReviews", reviews);
+        result.put("unboundReviewLikes", reviewLikes);
+        result.put("unboundSchedules", schedules);
+        result.put("deletableCount", deletableCount);
+        result.put("lockedCount", locked.size());
+        result.put("locked", locked);
+        return result;
+    }
+
+    /** 安全解绑：仅逻辑清除收藏/想看/评价与无订单排片，保留全部财务记录 */
+    private Map<String, Object> doUnbind(Long movieId) {
+        int fav = nvlInt(movieMapper.unbindFavorites(movieId));
+        int wish = nvlInt(movieMapper.unbindWishes(movieId));
+        int reviewLikes = nvlInt(movieMapper.unbindReviewLikes(movieId));
+        int review = nvlInt(movieMapper.unbindReviews(movieId));
+        int schedules = unbindSafeSchedules(movieId);
+        AdminMovieVO after = getDetailOrThrow(movieId);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("movieId", movieId);
+        result.put("movieName", after.getName());
+        result.put("unboundFavorites", fav);
+        result.put("unboundWishes", wish);
+        result.put("unboundReviews", review);
+        result.put("unboundReviewLikes", reviewLikes);
+        result.put("unboundSchedules", schedules);
+        result.put("deletable", after.getDeletable());
+        result.put("deleteLockReason", after.getDeleteLockReason());
+        return result;
+    }
+
+    /** 与排片删除保护口径一致：无未取消订单、无占用座位时才允许解绑排片 */
+    private int unbindSafeSchedules(Long movieId) {
+        List<Schedule> schedules = scheduleMapper.selectList(
+                Wrappers.<Schedule>lambdaQuery().eq(Schedule::getMovieId, movieId));
+        int count = 0;
+        for (Schedule schedule : schedules) {
+            long orders = nvl(scheduleMapper.countRelevantOrders(schedule.getId()));
+            long occupied = nvl(scheduleMapper.countOccupiedSeats(schedule.getId()));
+            if (orders > 0 || occupied > 0) {
+                continue;
+            }
+            scheduleSeatMapper.deleteByScheduleId(schedule.getId());
+            scheduleMapper.deleteById(schedule.getId());
+            count++;
+        }
+        return count;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public MovieCategory createCategory(MovieCategorySaveDTO dto) {
         checkCategoryName(dto.getName(), null);
         MovieCategory category = new MovieCategory();
@@ -240,7 +352,7 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         if (vo == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "电影不存在");
         }
-        fillDeletable(vo);
+        fillDerived(vo);
         return vo;
     }
 
@@ -287,6 +399,27 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         category.setStatus(dto.getStatus() == null ? 1 : dto.getStatus());
     }
 
+    private void fillDerived(AdminMovieVO vo) {
+        fillExpired(vo);
+        fillDeletable(vo);
+    }
+
+    /** 已过期口径：status=2（已下映）或没有未结束（end_time > NOW()）的排片场次 */
+    private void fillExpired(AdminMovieVO vo) {
+        boolean down = Integer.valueOf(2).equals(vo.getStatus());
+        boolean expired = down || nvl(vo.getFutureScheduleCount()) == 0;
+        vo.setExpired(expired);
+        if (!expired) {
+            vo.setExpireReason(null);
+        } else if (down && nvl(vo.getScheduleCount()) == 0) {
+            vo.setExpireReason("已下映且无排片");
+        } else if (down) {
+            vo.setExpireReason("已下映且无未结束排片");
+        } else {
+            vo.setExpireReason("无未结束排片场次");
+        }
+    }
+
     private void fillDeletable(AdminMovieVO vo) {
         long schedules = nvl(vo.getScheduleCount());
         long favorites = nvl(vo.getFavoriteCount());
@@ -308,6 +441,10 @@ public class AdminMovieServiceImpl implements AdminMovieService {
     }
 
     private long nvl(Long value) {
+        return value == null ? 0 : value;
+    }
+
+    private int nvlInt(Integer value) {
         return value == null ? 0 : value;
     }
 }

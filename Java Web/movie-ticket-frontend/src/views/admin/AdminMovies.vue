@@ -2,13 +2,14 @@
   <div>
     <AdminPageHeader
       title="电影管理"
-      description="维护影片资料、分类、海报与上映状态；已被排片或用户收藏/评价引用的影片受删除保护"
+      description="维护影片资料、分类、海报与上映状态；已过期电影支持一键解绑与一键删除，关联引用会显示锁定原因"
     />
 
     <div class="admin-stat-grid movie-stat-grid">
-      <StatCard label="电影总数" :value="summary.total" color="#4F46E5" icon="Film" :loading="summaryLoading" foot="最近 100 部统计" />
+      <StatCard label="电影总数" :value="summary.total" color="#4F46E5" icon="Film" :loading="summaryLoading" foot="按当前筛选统计总量" />
       <StatCard label="热映中" :value="summary.showing" color="#22C55E" icon="VideoCamera" :loading="summaryLoading" foot="status = 热映中" />
       <StatCard label="待上映" :value="summary.upcoming" color="#F59E0B" icon="Clock" :loading="summaryLoading" foot="status = 待上映" />
+      <StatCard label="已过期电影" :value="summary.expired" color="#F97316" icon="Timer" :loading="summaryLoading" foot="已下映或无未来场次" />
       <StatCard label="平均评分" :value="summary.avgScore" color="#7C3AED" icon="Star" :loading="summaryLoading" foot="已评分影片均值" />
     </div>
 
@@ -21,10 +22,43 @@
       :total="total"
       storage-key="admin_movies"
       export-name="电影资料"
-      :operation-width="250"
+      :operation-width="330"
       @change="loadList"
       @refresh="refreshAll"
     >
+      <template #header>
+        <div class="movie-header">
+          <div class="movie-tabs">
+            <el-radio-group v-model="activeTab" @change="handleTabChange">
+              <el-radio-button value="all">全部电影</el-radio-button>
+              <el-radio-button value="showing">热映中</el-radio-button>
+              <el-radio-button value="upcoming">待上映</el-radio-button>
+              <el-radio-button value="down">已下映</el-radio-button>
+              <el-radio-button value="expired">已过期电影</el-radio-button>
+            </el-radio-group>
+            <span v-if="activeTab === 'expired'" class="movie-tab-hint">
+              判定口径：已下映或无未结束排片场次；一键删除仅清理无关联引用的影片
+            </span>
+          </div>
+          <div v-if="activeTab === 'expired'" class="expired-actions">
+            <el-tooltip :content="expiredBatchTooltip" placement="top">
+              <span class="tooltip-trigger">
+                <el-button type="warning" plain :disabled="!summary.expired" :loading="unbinding" @click="handleUnbindExpired">
+                  <el-icon><Unlock /></el-icon>一键解绑关联
+                </el-button>
+              </span>
+            </el-tooltip>
+            <el-tooltip :content="expiredDeleteTooltip" placement="top">
+              <span class="tooltip-trigger">
+                <el-button type="danger" plain :disabled="!summary.expired" :loading="deletingExpired" @click="handleDeleteExpired">
+                  <el-icon><Delete /></el-icon>一键删除已过期
+                </el-button>
+              </span>
+            </el-tooltip>
+          </div>
+        </div>
+      </template>
+
       <template #toolbar>
         <el-input v-model="query.name" placeholder="搜索电影名称" clearable style="width: 190px" @keyup.enter="handleSearch" />
         <el-select v-model="query.categoryId" placeholder="分类" clearable style="width: 130px">
@@ -59,6 +93,9 @@
           <div class="movie-cell-text">
             <div class="movie-name">{{ row.name }}</div>
             <div v-if="row.originalName" class="movie-sub ui-ellipsis-1">{{ row.originalName }}</div>
+            <div v-if="!row.deletable" class="movie-lock-reason" :title="row.deleteLockReason">
+              <el-icon><Lock /></el-icon>{{ row.deleteLockReason }}
+            </div>
           </div>
         </div>
       </template>
@@ -69,6 +106,9 @@
 
       <template #col-status="{ row }">
         <el-tag size="small" :type="STATUS_TAG[row.status] || 'info'">{{ STATUS_LABEL[row.status] || '未知' }}</el-tag>
+        <el-tooltip v-if="row.expired" :content="row.expireReason || '已过期电影'" placement="top">
+          <el-tag size="small" type="warning" effect="plain" class="ml-1">已过期</el-tag>
+        </el-tooltip>
       </template>
 
       <template #col-hot="{ row }">
@@ -78,6 +118,7 @@
 
       <template #col-scheduleCount="{ row }">
         <span class="ui-tabular">{{ row.scheduleCount || 0 }}</span>
+        <div v-if="row.futureScheduleCount" class="movie-sub">未来 {{ row.futureScheduleCount }}</div>
       </template>
 
       <template #operation="{ row }">
@@ -88,7 +129,20 @@
         <el-button link :type="row.hot === 1 ? 'info' : 'warning'" @click="changeHot(row, row.hot === 1 ? 0 : 1)">
           {{ row.hot === 1 ? '取消热门' : '设为热门' }}
         </el-button>
-        <el-button v-if="row.deletable" link type="danger" @click="handleDelete(row)">删除</el-button>
+        <el-tooltip :content="row.deletable ? '当前无关联引用，无需解绑' : `一键解绑：${row.deleteLockReason}`" placement="top">
+          <span class="tooltip-trigger">
+            <el-button link type="warning" :disabled="!!row.deletable" :title="row.deleteLockReason || '当前无锁定'" @click="handleUnbind(row)">
+              一键解绑
+            </el-button>
+          </span>
+        </el-tooltip>
+        <el-tooltip :content="row.deleteLockReason || '删除该电影'" placement="top">
+          <span class="tooltip-trigger">
+            <el-button link type="danger" :disabled="!row.deletable" :title="row.deleteLockReason || '删除电影'" @click="handleDelete(row)">
+              删除
+            </el-button>
+          </span>
+        </el-tooltip>
       </template>
     </AdminTable>
 
@@ -243,7 +297,8 @@ import AppImage from '@/components/AppImage.vue'
 import {
   getAdminMovies, getAdminMovieOptions, getAdminMovieDetail,
   createAdminMovie, updateAdminMovie, patchAdminMovieStatus, patchAdminMovieHot,
-  deleteAdminMovie, uploadMoviePoster, getAdminMovieCategories,
+  deleteAdminMovie, deleteExpiredMovies, unbindAdminMovie, unbindExpiredMovies,
+  uploadMoviePoster, getAdminMovieCategories,
   createAdminMovieCategory, updateAdminMovieCategory, deleteAdminMovieCategory
 } from '@/api/admin'
 import { date } from '@/utils/format'
@@ -271,10 +326,21 @@ const list = ref([])
 const total = ref(0)
 const loading = ref(false)
 const summaryLoading = ref(false)
-const summary = reactive({ total: 0, showing: 0, upcoming: 0, avgScore: '0.0' })
+const deletingExpired = ref(false)
+const unbinding = ref(false)
+const unbindingRow = ref(null)
+const summary = reactive({ total: 0, showing: 0, upcoming: 0, expired: 0, avgScore: '0.0' })
+const activeTab = ref('all')
 const pageNum = ref(1)
 const pageSize = ref(20)
-const query = reactive({ name: '', categoryId: null, status: null, sortBy: 'hot' })
+const query = reactive({ name: '', categoryId: null, status: null, expiredOnly: false, sortBy: 'hot' })
+
+const expiredDeletableCount = computed(() => list.value.filter(r => r.expired && r.deletable).length)
+const expiredLockedCount = computed(() => list.value.filter(r => r.expired && !r.deletable).length)
+const expiredBatchTooltip = computed(() =>
+  '一键清除收藏、想看、评价及无订单排片；不会删除订单、支付、电子票与退款记录')
+const expiredDeleteTooltip = computed(() =>
+  `当前页 ${expiredDeletableCount.value} 部可直接删除、${expiredLockedCount.value} 部被关联锁定；建议先一键解绑`)
 const categories = ref([])
 const optionsLoading = ref(false)
 
@@ -329,6 +395,7 @@ async function loadList() {
       name: query.name || undefined,
       categoryId: query.categoryId || undefined,
       status: query.status ?? undefined,
+      expiredOnly: query.expiredOnly ? true : undefined,
       sortBy: query.sortBy
     })
     list.value = data.records || []
@@ -349,6 +416,8 @@ async function loadSummary() {
     summary.total = Number(data.total || 0)
     summary.showing = rows.filter(r => r.status === 1).length
     summary.upcoming = rows.filter(r => r.status === 0).length
+    const expiredRes = await getAdminMovies({ expiredOnly: true, pageNum: 1, pageSize: 1 })
+    summary.expired = Number(expiredRes.total || 0)
     const scored = rows.filter(r => Number(r.score) > 0)
     summary.avgScore = scored.length
       ? (scored.reduce((s, r) => s + Number(r.score), 0) / scored.length).toFixed(1)
@@ -373,7 +442,15 @@ function handleReset() {
   query.name = ''
   query.categoryId = null
   query.status = null
+  query.expiredOnly = false
   query.sortBy = 'hot'
+  activeTab.value = 'all'
+  handleSearch()
+}
+
+function handleTabChange(tab) {
+  query.status = tab === 'showing' ? 1 : tab === 'upcoming' ? 0 : tab === 'down' ? 2 : null
+  query.expiredOnly = tab === 'expired'
   handleSearch()
 }
 
@@ -483,7 +560,7 @@ async function changeHot(row, hot) {
 
 async function handleDelete(row) {
   try {
-    await ElMessageBox.confirm(`确认删除电影「${row.name}」吗？仅无排片、收藏、想看与评价关联时允许删除。`, '危险操作二次确认', {
+    await ElMessageBox.confirm(`确认删除电影「${row.name}」吗？若存在关联引用，可先点击「一键解绑」清除无订单关联。`, '危险操作二次确认', {
       type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger'
     })
   } catch (e) {
@@ -494,6 +571,72 @@ async function handleDelete(row) {
     ElMessage.success('电影已删除')
     refreshAll()
   } catch (e) { /* 统一由响应拦截器提示 */ }
+}
+
+async function handleUnbind(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确认一键解绑电影「${row.name}」的关联吗？将清除收藏、想看、评价及无订单排片；订单、支付、电子票与退款记录保留。`,
+      '一键解绑二次确认',
+      { type: 'warning', confirmButtonText: '确认解绑', cancelButtonText: '取消' }
+    )
+  } catch (e) {
+    return
+  }
+  unbindingRow.value = row.id
+  try {
+    const res = await unbindAdminMovie(row.id)
+    const parts = [
+      `收藏 ${res.unboundFavorites || 0}`, `想看 ${res.unboundWishes || 0}`,
+      `评价 ${res.unboundReviews || 0}`, `排片 ${res.unboundSchedules || 0}`
+    ]
+    ElMessage.success(res.deletable
+      ? `已解绑（${parts.join('、')}），现在可以删除该电影`
+      : `已解绑（${parts.join('、')}），仍有锁定：${res.deleteLockReason || '存在关联引用'}`)
+    refreshAll()
+  } catch (e) { /* 统一由响应拦截器提示 */ } finally {
+    unbindingRow.value = null
+  }
+}
+
+async function handleUnbindExpired() {
+  try {
+    await ElMessageBox.confirm(
+      '确认一键解绑全部已过期电影的关联吗？将清除收藏、想看、评价及无订单排片；订单、支付、电子票与退款记录保留。',
+      '一键解绑二次确认',
+      { type: 'warning', confirmButtonText: '确认解绑', cancelButtonText: '取消' }
+    )
+  } catch (e) {
+    return
+  }
+  unbinding.value = true
+  try {
+    const res = await unbindExpiredMovies()
+    ElMessage.success(`已解绑 ${res.movieCount} 部已过期电影（收藏 ${res.unboundFavorites}、想看 ${res.unboundWishes}、评价 ${res.unboundReviews}、排片 ${res.unboundSchedules}），其中 ${res.deletableCount} 部可删除${res.lockedCount ? `，${res.lockedCount} 部仍受订单/占用座位保护` : ''}`)
+    refreshAll()
+  } catch (e) { /* 统一由响应拦截器提示 */ } finally {
+    unbinding.value = false
+  }
+}
+
+async function handleDeleteExpired() {
+  try {
+    await ElMessageBox.confirm(
+      '确认一键删除所有无关联引用的已过期电影吗？存在排片订单或占用座位的影片会自动跳过；财务记录始终保留。',
+      '危险操作二次确认',
+      { type: 'warning', confirmButtonText: '确认一键删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch (e) {
+    return
+  }
+  deletingExpired.value = true
+  try {
+    const res = await deleteExpiredMovies()
+    ElMessage.success(`已删除 ${res.deletedCount} 部已过期电影${res.skippedCount ? `，跳过 ${res.skippedCount} 部（存在关联引用）` : ''}`)
+    refreshAll()
+  } catch (e) { /* 统一由响应拦截器提示 */ } finally {
+    deletingExpired.value = false
+  }
 }
 
 async function openCategoryManager() {
@@ -567,13 +710,22 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.movie-stat-grid { margin-bottom: 16px; }
+.movie-stat-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 16px; }
+@media (max-width: 1200px) { .movie-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .movie-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.movie-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.movie-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.movie-tab-hint { font-size: 12px; color: var(--text-muted-light); }
+.expired-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tooltip-trigger { display: inline-flex; }
 .movie-cell { display: flex; align-items: center; gap: 10px; }
 .movie-thumb { width: 42px; height: 58px; flex: 0 0 42px; border-radius: 6px; }
 .movie-cell-text { min-width: 0; }
 .movie-name { font-weight: 600; color: var(--admin-text); }
 .movie-sub { color: var(--text-muted-light); font-size: 11px; }
+.movie-lock-reason { display: flex; align-items: center; gap: 4px; max-width: 260px; margin-top: 3px; font-size: 11px; color: #B45309; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .movie-score { font-weight: 700; color: var(--color-price-hover); }
+.ml-1 { margin-left: 4px; }
 .poster-row { display: flex; gap: 8px; width: 100%; }
 .field-tip { width: 100%; font-size: 12px; color: var(--text-muted-light); line-height: 1.5; margin-top: 2px; }
 .movie-form :deep(.el-input-number) { width: 100%; }

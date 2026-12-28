@@ -12,4 +12,6 @@ public interface SysUserService {
     PageResult<UserVO> pageUsers(PageQuery query, String keyword, Integer status);
 
     void updateStatus(Long userId, Integer status);
+
+    void deleteUser(Long userId);
 }

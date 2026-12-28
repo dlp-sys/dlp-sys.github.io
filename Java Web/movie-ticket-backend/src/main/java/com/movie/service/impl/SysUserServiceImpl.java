@@ -9,6 +9,7 @@ import com.movie.enums.ResultCode;
 import com.movie.exception.BusinessException;
 import com.movie.mapper.SysUserMapper;
 import com.movie.mapper.SysUserRoleMapper;
+import com.movie.mapper.UserDeleteMapper;
 import com.movie.query.PageQuery;
 import com.movie.service.SysUserService;
 import com.movie.utils.SecurityUtils;
@@ -29,6 +30,7 @@ public class SysUserServiceImpl implements SysUserService {
 
     private final SysUserMapper userMapper;
     private final SysUserRoleMapper userRoleMapper;
+    private final UserDeleteMapper userDeleteMapper;
 
     @Override
     public PageResult<UserVO> pageUsers(PageQuery query, String keyword, Integer status) {
@@ -78,5 +80,30 @@ public class SysUserServiceImpl implements SysUserService {
         update.setId(userId);
         update.setStatus(status);
         userMapper.updateById(update);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteUser(Long userId) {
+        if (userId.equals(SecurityUtils.getUserId())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "不能删除当前登录账号");
+        }
+        SysUser user = userMapper.selectById(userId);
+        if (user == null || !Integer.valueOf(0).equals(user.getDeleted())) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "用户不存在");
+        }
+        List<String> roles = userRoleMapper.selectRoleCodesByUserId(userId);
+        if (roles != null && roles.contains("ADMIN")) {
+            throw new BusinessException(ResultCode.BAD_REQUEST, "管理员账号不可删除，请改用禁用账号");
+        }
+        Long refs = userDeleteMapper.countUserReferences(userId);
+        if (refs != null && refs > 0) {
+            throw new BusinessException(ResultCode.CONFLICT,
+                    "该用户存在订单、支付、改签或锁座记录，不可删除；如需停止使用请禁用账号");
+        }
+        userDeleteMapper.deleteUserRoles(userId);
+        if (userDeleteMapper.softDeleteUser(userId) <= 0) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "用户不存在");
+        }
     }
 }

@@ -72,8 +72,19 @@ public class JwtInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        if (isWhiteListed(WHITE_LIST, path)
-                || ("GET".equalsIgnoreCase(request.getMethod()) && isWhiteListed(GET_WHITE_LIST, path))) {
+        if (isWhiteListed(WHITE_LIST, path)) {
+            return true;
+        }
+        // 公开 GET 接口支持「带令牌识别登录态」（如选座页判断座位是否由本人临时锁定）
+        if ("GET".equalsIgnoreCase(request.getMethod()) && isWhiteListed(GET_WHITE_LIST, path)) {
+            String token = jwtUtils.resolveToken(request.getHeader(jwtProperties.getHeader()));
+            if (token != null && jwtUtils.isTokenValid(token)) {
+                Claims claims = jwtUtils.parseClaims(token);
+                UserContext.set(new UserPrincipal(
+                        jwtUtils.getUserId(claims),
+                        jwtUtils.getUsername(claims),
+                        jwtUtils.getRoles(claims)));
+            }
             return true;
         }
 

@@ -11,7 +11,7 @@
       :total="total"
       storage-key="admin_users"
       export-name="用户管理"
-      :operation-width="120"
+      :operation-width="175"
       @change="loadUsers"
       @refresh="loadUsers"
     >
@@ -42,6 +42,8 @@
 
       <template #operation="{ row }">
         <el-button link type="primary" @click="showDetail(row)">查看</el-button>
+        <el-button link type="danger" :disabled="row.id === currentUserId || (row.roles || []).includes('ADMIN')"
+          @click="handleDelete(row)">删除</el-button>
       </template>
     </AdminTable>
 
@@ -65,7 +67,7 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import AdminTable from '@/components/admin/AdminTable.vue'
-import { getAdminUsers, updateUserStatus } from '@/api/admin'
+import { getAdminUsers, updateUserStatus, deleteAdminUser } from '@/api/admin'
 import { useUserStore } from '@/store/user'
 import { maskPhone, dateTime } from '@/utils/format'
 
@@ -138,6 +140,16 @@ async function toggleStatus(row, enabled) {
 function showDetail(row) {
   current.value = row
   detailVisible.value = true
+}
+
+async function handleDelete(row) {
+  await ElMessageBox.confirm(
+    `确定删除账号「${row.username}」？仅允许删除无订单、支付、改签或锁座记录的非管理员账号，删除后不可恢复。`,
+    '删除确认', { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' }
+  )
+  await deleteAdminUser(row.id)
+  ElMessage.success('用户已删除')
+  await loadUsers()
 }
 
 onMounted(loadUsers)

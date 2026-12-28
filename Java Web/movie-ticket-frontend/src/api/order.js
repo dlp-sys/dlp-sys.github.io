@@ -16,6 +16,10 @@ export function lockSeats(scheduleId, seatIds) {
   return request.post(`/schedules/${scheduleId}/seats/lock`, { seatIds })
 }
 
+export function unlockMySeats(scheduleId) {
+  return request.post(`/schedules/${scheduleId}/seats/unlock`)
+}
+
 export function createOrder(data) {
   return request.post('/orders', data)
 }
@@ -30,6 +34,10 @@ export function getOrderDetail(orderNo) {
 
 export function cancelOrder(orderNo) {
   return request.post(`/orders/${orderNo}/cancel`)
+}
+
+export function deleteOrder(orderNo) {
+  return request.delete(`/orders/${orderNo}`)
 }
 
 export function mockPay(orderNo, simulateFail = false) {

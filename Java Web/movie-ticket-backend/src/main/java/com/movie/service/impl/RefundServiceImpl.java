@@ -22,9 +22,11 @@ import com.movie.mapper.ScheduleMapper;
 import com.movie.mapper.ScheduleSeatMapper;
 import com.movie.mapper.TicketMapper;
 import com.movie.query.PageQuery;
+import com.movie.service.RefundRuleService;
 import com.movie.service.RefundService;
 import com.movie.service.SysMessageService;
 import com.movie.service.SystemConfigService;
+import com.movie.vo.RefundRuleMatchVO;
 import com.movie.utils.BusinessNoGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +34,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -52,6 +55,7 @@ public class RefundServiceImpl implements RefundService {
     private final PaymentRecordMapper paymentRecordMapper;
     private final SystemConfigService systemConfigService;
     private final SysMessageService sysMessageService;
+    private final RefundRuleService refundRuleService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -82,8 +86,15 @@ public class RefundServiceImpl implements RefundService {
         if (now.isAfter(deadline) || !now.isBefore(hardFloor)) {
             log.warn("退票时间不允许: orderNo={}, startTime={}, now={}",
                     order.getOrderNo(), schedule.getStartTime(), now);
-            throw new BusinessException(ResultCode.REFUND_NOT_ALLOWED,
-                    "距开场不足 " + beforeStart + " 分钟，或已进入开场前 " + bannedWithin + " 分钟禁退区，无法退票");
+            String reason;
+            if (schedule.getEndTime() != null && !now.isBefore(schedule.getEndTime())) {
+                reason = "场次已结束，无法退票；如需清理订单记录，可直接删除订单";
+            } else if (!now.isBefore(schedule.getStartTime())) {
+                reason = "场次已开场，无法退票";
+            } else {
+                reason = "距开场不足 " + beforeStart + " 分钟，或已进入开场前 " + bannedWithin + " 分钟禁退区，无法退票";
+            }
+            throw new BusinessException(ResultCode.REFUND_NOT_ALLOWED, reason);
         }
 
         Long pendingOrDone = refundRecordMapper.selectCount(Wrappers.<RefundRecord>lambdaQuery()
@@ -93,11 +104,22 @@ public class RefundServiceImpl implements RefundService {
             throw new BusinessException(ResultCode.CONFLICT, "该订单已存在待审核或已完成的退票申请");
         }
 
-        BigDecimal refundAmount = order.getPayAmount().subtract(order.getRefundAmount());
+        BigDecimal baseAmount = order.getPayAmount().subtract(order.getRefundAmount());
+        RefundRuleMatchVO matchedRule = refundRuleService.match(order, schedule, baseAmount, now);
+        if (matchedRule.isMatched() && Integer.valueOf(0).equals(matchedRule.getRefundable())) {
+            throw new BusinessException(ResultCode.REFUND_NOT_ALLOWED,
+                    "命中退票规则「" + matchedRule.getRuleName() + "」，该时段不允许退票");
+        }
+        BigDecimal fee = matchedRule.isMatched() && matchedRule.getFee() != null
+                ? matchedRule.getFee() : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal refundAmount = baseAmount.subtract(fee).setScale(2, RoundingMode.HALF_UP);
+
         RefundRecord record = new RefundRecord();
         record.setRefundNo(BusinessNoGenerator.generate("RF"));
         record.setOrderNo(order.getOrderNo());
         record.setUserId(userId);
+        record.setExpectedAmount(baseAmount);
+        record.setFee(fee);
         record.setAmount(refundAmount);
         record.setRefundReason(dto.getReason());
         record.setRefundStatus(0);
@@ -141,6 +163,12 @@ public class RefundServiceImpl implements RefundService {
         if (order == null || !Integer.valueOf(OrderStatusEnum.PAID.getCode()).equals(order.getOrderStatus())) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "订单状态已变更，无法完成退票审核");
         }
+        // 申请提交后场次可能已开场/结束，审核通过时再次校验，避免映后仍退款
+        Schedule schedule = scheduleMapper.selectById(order.getScheduleId());
+        if (schedule == null || schedule.getStartTime() == null || !now.isBefore(schedule.getStartTime())) {
+            throw new BusinessException(ResultCode.REFUND_NOT_ALLOWED,
+                    "原场次已开场或结束，无法审核通过退票；请驳回申请，用户可随后删除订单");
+        }
 
         update.setRefundStatus(1);
         refundRecordMapper.updateById(update);
@@ -150,6 +178,9 @@ public class RefundServiceImpl implements RefundService {
         orderUpdate.setOrderStatus(OrderStatusEnum.REFUNDED.getCode());
         orderUpdate.setPayStatus(2);
         orderUpdate.setRefundAmount(refund.getAmount());
+        BigDecimal accumulatedFee = (order.getRefundFee() == null ? BigDecimal.ZERO : order.getRefundFee())
+                .add(refund.getFee() == null ? BigDecimal.ZERO : refund.getFee());
+        orderUpdate.setRefundFee(accumulatedFee);
         orderUpdate.setRefundTime(now);
         ordersMapper.updateById(orderUpdate);
 
@@ -171,8 +202,10 @@ public class RefundServiceImpl implements RefundService {
                 .eq(PaymentRecord::getOrderNo, order.getOrderNo())
                 .eq(PaymentRecord::getPayStatus, 1));
 
+        String feeTip = refund.getFee() != null && refund.getFee().compareTo(BigDecimal.ZERO) > 0
+                ? "（扣除手续费 ¥" + refund.getFee().toPlainString() + "）" : "";
         sysMessageService.send(refund.getUserId(), "退票完成通知",
-                "订单 " + order.getOrderNo() + " 退票成功，退款 ¥" + refund.getAmount() + " 已原路退回。",
+                "订单 " + order.getOrderNo() + " 退票成功，退款 ¥" + refund.getAmount() + feeTip + " 已原路退回。",
                 3, order.getOrderNo());
         log.info("退票审核通过并完成退款: orderNo={}, refundNo={}, amount={}",
                 order.getOrderNo(), refund.getRefundNo(), refund.getAmount());

@@ -39,6 +39,15 @@ public interface SystemOpsMapper {
 
     OperationLog selectLogById(@Param("id") Long id);
 
+    /** 物理删除单条操作日志 */
+    int deleteLogById(@Param("id") Long id);
+
+    /** 统计待清理的过期操作日志 */
+    Long countCleanupLogs(@Param("cutoff") LocalDateTime cutoff, @Param("status") Integer status);
+
+    /** 批量物理删除过期操作日志 */
+    int cleanupLogs(@Param("cutoff") LocalDateTime cutoff, @Param("status") Integer status);
+
     // ---------------- 统计与导出 ----------------
     Map<String, Object> overviewStats(@Param("startDate") String startDate,
                                       @Param("endDate") String endDate);

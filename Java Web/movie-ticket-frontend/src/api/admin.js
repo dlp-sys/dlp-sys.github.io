@@ -110,6 +110,18 @@ export function deleteAdminMovie(id) {
   return request.delete(`/admin/movies/${id}`)
 }
 
+export function deleteExpiredMovies() {
+  return request.delete('/admin/movies/expired')
+}
+
+export function unbindAdminMovie(id) {
+  return request.post(`/admin/movies/${id}/unbind`)
+}
+
+export function unbindExpiredMovies() {
+  return request.post('/admin/movies/expired/unbind')
+}
+
 export function uploadMoviePoster(file) {
   const form = new FormData()
   form.append('file', file)
@@ -384,4 +396,42 @@ export function updateAdminConfig(configKey, data) {
 
 export function deleteAdminConfig(id) {
   return request.delete(`/admin/settings/configs/${id}`)
+}
+
+// ---------------- 删除功能增量 ----------------
+
+export function deleteAdminMemberLevel(id) {
+  return request.delete(`/admin/members/levels/${id}`)
+}
+
+export function deleteAdminChange(id) {
+  return request.delete(`/admin/changes/${id}`)
+}
+
+export function deleteAdminLog(id) {
+  return request.delete(`/admin/logs/${id}`)
+}
+
+export function previewAdminLogCleanup(beforeDays, status) {
+  return request.get('/admin/logs/cleanup/preview', { params: { beforeDays, status } })
+}
+
+export function cleanupAdminLogs(beforeDays, status) {
+  return request.delete('/admin/logs/cleanup', { params: { beforeDays, status } })
+}
+
+export function deleteAdminUser(id) {
+  return request.delete(`/admin/users/${id}`)
+}
+
+export function getAdminExpiredOrdersPreview() {
+  return request.get('/admin/orders/expired/preview')
+}
+
+export function cleanupAdminExpiredOrders() {
+  return request.delete('/admin/orders/expired')
+}
+
+export function deleteAdminOrders(orderIds) {
+  return request.delete('/admin/orders', { data: { orderIds } })
 }

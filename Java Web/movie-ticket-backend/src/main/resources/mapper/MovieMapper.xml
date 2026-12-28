@@ -25,6 +25,8 @@
         m.update_time         AS updateTime,
         (SELECT COUNT(1) FROM schedule s
           WHERE s.movie_id = m.id AND s.deleted = 0) AS scheduleCount,
+        (SELECT COUNT(1) FROM schedule s
+          WHERE s.movie_id = m.id AND s.deleted = 0 AND s.end_time &gt; NOW()) AS futureScheduleCount,
         (SELECT COUNT(1) FROM user_favorite f
           WHERE f.movie_id = m.id AND f.deleted = 0) AS favoriteCount,
         (SELECT COUNT(1) FROM user_wish w
@@ -37,6 +39,14 @@
         FROM movie m
         LEFT JOIN movie_category mc ON mc.id = m.category_id AND mc.deleted = 0
         WHERE m.deleted = 0
+    </sql>
+
+    <!-- 已过期电影口径：已下映（status=2）或无未结束排片场次 -->
+    <sql id="expiredMovieCondition">
+        AND (m.status = 2 OR NOT EXISTS (
+            SELECT 1 FROM schedule fs
+            WHERE fs.movie_id = m.id AND fs.deleted = 0 AND fs.end_time &gt; NOW()
+        ))
     </sql>
 
     <!-- 管理端分页电影列表 -->
@@ -52,6 +62,9 @@
         </if>
         <if test="status != null">
             AND m.status = #{status}
+        </if>
+        <if test="expiredOnly != null and expiredOnly">
+            <include refid="expiredMovieCondition"/>
         </if>
         <if test="minScore != null">
             AND m.score &gt;= #{minScore}
@@ -109,5 +122,36 @@
     <select id="countMoviesByCategory" resultType="java.lang.Long">
         SELECT COUNT(1) FROM movie WHERE category_id = #{categoryId} AND deleted = 0
     </select>
+
+    <!-- 全部已过期电影（一键解绑 / 一键删除的候选集合） -->
+    <select id="listExpiredMovies" resultType="com.movie.vo.AdminMovieVO">
+        SELECT
+        <include refid="adminMovieColumns"/>
+        <include refid="adminMovieFrom"/>
+        <include refid="expiredMovieCondition"/>
+        ORDER BY m.id ASC
+    </select>
+
+    <!-- 一键解绑：仅逻辑标记关联引用，不触碰订单、支付、电子票与退款记录 -->
+    <update id="unbindFavorites">
+        UPDATE user_favorite SET deleted = 1, update_time = NOW()
+        WHERE movie_id = #{movieId} AND deleted = 0
+    </update>
+
+    <update id="unbindWishes">
+        UPDATE user_wish SET deleted = 1, update_time = NOW()
+        WHERE movie_id = #{movieId} AND deleted = 0
+    </update>
+
+    <update id="unbindReviews">
+        UPDATE movie_review SET deleted = 1, update_time = NOW()
+        WHERE movie_id = #{movieId} AND deleted = 0
+    </update>
+
+    <update id="unbindReviewLikes">
+        UPDATE review_like SET deleted = 1, update_time = NOW()
+        WHERE deleted = 0
+          AND review_id IN (SELECT id FROM movie_review WHERE movie_id = #{movieId})
+    </update>
 
 </mapper>

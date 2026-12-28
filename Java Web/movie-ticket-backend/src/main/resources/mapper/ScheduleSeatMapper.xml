@@ -11,7 +11,9 @@
             s.column_no        AS columnNo,
             s.seat_type        AS seatType,
             ss.status          AS status,
-            ss.lock_expire_time AS lockExpireTime
+            ss.lock_expire_time AS lockExpireTime,
+            ss.lock_user_id    AS lockUserId,
+            ss.order_id        AS orderId
         FROM schedule_seat ss
         INNER JOIN seat s ON s.id = ss.seat_id AND s.deleted = 0
         WHERE ss.schedule_id = #{scheduleId}
@@ -40,6 +42,18 @@
           AND order_id IS NULL
           AND lock_expire_time IS NOT NULL
           AND lock_expire_time &lt; NOW()
+    </update>
+
+    <update id="releaseMySeatLocks">
+        UPDATE schedule_seat
+        SET status = 0, lock_user_id = NULL, lock_expire_time = NULL, order_id = NULL,
+            version = version + 1, update_time = NOW()
+        WHERE schedule_id = #{scheduleId}
+          AND status = 1
+          AND deleted = 0
+          AND order_id IS NULL
+          AND lock_user_id = #{userId}
+          AND (lock_expire_time IS NULL OR lock_expire_time &gt; NOW())
     </update>
 
     <update id="releaseOrderLocks">

@@ -35,6 +35,15 @@ public interface AdminMovieService {
 
     void deleteMovie(Long id);
 
+    /** 一键删除所有可删除的已过期电影，返回删除数与因关联而被跳过的原因 */
+    Map<String, Object> deleteExpiredMovies();
+
+    /** 一键解绑指定电影的收藏/想看/评价与无订单排片，返回解绑明细与剩余锁定原因 */
+    Map<String, Object> unbindMovie(Long id);
+
+    /** 一键解绑所有已过期电影的安全关联 */
+    Map<String, Object> unbindExpiredMovies();
+
     MovieCategory createCategory(MovieCategorySaveDTO dto);
 
     MovieCategory updateCategory(Long id, MovieCategorySaveDTO dto);
