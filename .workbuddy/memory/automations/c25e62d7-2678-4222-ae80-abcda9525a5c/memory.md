@@ -166,3 +166,10 @@
 - 网络备注：github.com 直连 443 多次失败（Connection reset / 超时），socket 探测 140.82.112.3 可达且 curl --resolve 返回 200；用本地 Python CONNECT 代理（127.0.0.1:18443 → 140.82.112.3:443）+ `git -c http.proxy` 推送成功，用完已关闭。
 - 注意：工作区仍有 `.workbuddy` 内部记录改动，沿用只暂存新文章的做法，未执行 `git add .`。
 
+## 2026-12-29
+- 文章：`blog-src/source/_posts/crazy-laptop-fan-2026-12-29.md`
+- 标题：谁懂啊！！！我的笔记本风扇当场起飞了！！！开三个窗口它直接给我表演热节流！！！
+- 题材：年末办公设备吐槽 / 笔记本风扇狂转与热节流降频（结合结温、PWM 风扇曲线、任务调度、功耗预算等嵌入式梗；与已有全部题材均不重复）
+- 状态：正文约 1320 中文字；hexo generate 通过；commit e49617b；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 注意：工作区仍有大量 Java Web 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+

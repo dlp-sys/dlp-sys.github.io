@@ -122,6 +122,10 @@ export function unbindExpiredMovies() {
   return request.post('/admin/movies/expired/unbind')
 }
 
+export function closeExpiredMovies() {
+  return request.post('/admin/movies/close-expired')
+}
+
 export function uploadMoviePoster(file) {
   const form = new FormData()
   form.append('file', file)

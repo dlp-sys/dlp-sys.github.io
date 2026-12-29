@@ -13,7 +13,7 @@
       <h3 class="mc-title ui-ellipsis-1" :title="movie.name">{{ movie.name }}</h3>
       <div class="mc-rating">
         <RatingStars :score="movie.score" :size="13" />
-        <span class="mc-score ui-tabular">{{ Number(movie.score || 0).toFixed(1) || '暂无' }}</span>
+        <span class="mc-score ui-tabular">{{ movie.score ? Number(movie.score).toFixed(1) : '暂无' }}</span>
       </div>
       <p class="mc-meta ui-ellipsis-1">{{ categoryName }} · {{ duration(movie.duration) }}</p>
       <p class="mc-meta ui-ellipsis-1">上映 {{ date(movie.releaseDate) }}</p>

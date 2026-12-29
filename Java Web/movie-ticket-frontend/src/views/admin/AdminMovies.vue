@@ -41,6 +41,9 @@
             </span>
           </div>
           <div v-if="activeTab === 'expired'" class="expired-actions">
+            <el-button type="warning" plain :loading="closingExpired" @click="handleCloseExpired">
+              <el-icon><Timer /></el-icon>检查并关闭过期上映
+            </el-button>
             <el-tooltip :content="expiredBatchTooltip" placement="top">
               <span class="tooltip-trigger">
                 <el-button type="warning" plain :disabled="!summary.expired" :loading="unbinding" @click="handleUnbindExpired">
@@ -79,7 +82,7 @@
       </template>
 
       <template #actions>
-        <el-button @click="openCategoryManager">
+        <el-button @click="router.push('/admin/movie-categories')">
           <el-icon><CollectionTag /></el-icon>分类管理
         </el-button>
         <el-button type="primary" @click="openCreate">
@@ -213,6 +216,9 @@
           <el-col :span="8">
             <el-form-item label="上映日期" prop="releaseDate">
               <el-date-picker v-model="form.releaseDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+              <div v-if="releaseDateExpired" class="field-tip release-warn">
+                上映日期已过，保存后将自动下映（status=2）并停售未结束排片
+              </div>
             </el-form-item>
           </el-col>
         </el-row>
@@ -257,38 +263,12 @@
       </template>
     </el-dialog>
 
-    <!-- 分类管理 -->
-    <el-dialog v-model="categoryDialog" title="电影分类管理" width="min(620px, 92vw)" :close-on-click-modal="false">
-      <div class="cat-add-row">
-        <el-input v-model="catForm.name" placeholder="新分类名称" maxlength="50" style="width: 200px" />
-        <el-input-number v-model="catForm.sort" :min="0" :max="9999" placeholder="排序" style="width: 110px" />
-        <el-button type="primary" :loading="catSubmitting" @click="submitCategory">{{ catEditingId ? '保存分类' : '新增分类' }}</el-button>
-        <el-button v-if="catEditingId" @click="resetCategoryForm">取消编辑</el-button>
-      </div>
-      <el-table :data="categories" border stripe size="small" v-loading="catLoading">
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="name" label="分类名称" min-width="140" />
-        <el-table-column prop="sort" label="排序" width="90" />
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="movieCount" label="关联电影" width="100" align="right" />
-        <el-table-column label="操作" width="180" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openCategoryEdit(row)">编辑</el-button>
-            <el-button link type="warning" @click="toggleCategoryStatus(row)">{{ row.status === 1 ? '禁用' : '启用' }}</el-button>
-            <el-button v-if="!row.movieCount" link type="danger" @click="handleDeleteCategory(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import AdminTable from '@/components/admin/AdminTable.vue'
@@ -298,10 +278,11 @@ import {
   getAdminMovies, getAdminMovieOptions, getAdminMovieDetail,
   createAdminMovie, updateAdminMovie, patchAdminMovieStatus, patchAdminMovieHot,
   deleteAdminMovie, deleteExpiredMovies, unbindAdminMovie, unbindExpiredMovies,
-  uploadMoviePoster, getAdminMovieCategories,
-  createAdminMovieCategory, updateAdminMovieCategory, deleteAdminMovieCategory
+  closeExpiredMovies, uploadMoviePoster
 } from '@/api/admin'
 import { date } from '@/utils/format'
+
+const router = useRouter()
 
 const STATUS_OPTIONS = [
   { value: 0, label: '待上映' },
@@ -327,6 +308,7 @@ const total = ref(0)
 const loading = ref(false)
 const summaryLoading = ref(false)
 const deletingExpired = ref(false)
+const closingExpired = ref(false)
 const unbinding = ref(false)
 const unbindingRow = ref(null)
 const summary = reactive({ total: 0, showing: 0, upcoming: 0, expired: 0, avgScore: '0.0' })
@@ -361,11 +343,9 @@ const rules = {
   status: [{ required: true, message: '请选择上映状态', trigger: 'change' }]
 }
 
-const categoryDialog = ref(false)
-const catLoading = ref(false)
-const catSubmitting = ref(false)
-const catEditingId = ref(null)
-const catForm = reactive({ name: '', sort: 0, status: 1 })
+const releaseDateExpired = computed(() =>
+  Boolean(form.releaseDate) && form.releaseDate < new Date().toISOString().slice(0, 10)
+)
 
 async function loadOptions() {
   optionsLoading.value = true
@@ -374,15 +354,6 @@ async function loadOptions() {
     categories.value = data.categories || []
   } catch (e) { /* 统一由响应拦截器提示 */ } finally {
     optionsLoading.value = false
-  }
-}
-
-async function loadCategories() {
-  catLoading.value = true
-  try {
-    categories.value = await getAdminMovieCategories()
-  } catch (e) { /* 统一由响应拦截器提示 */ } finally {
-    catLoading.value = false
   }
 }
 
@@ -527,12 +498,13 @@ async function handleSubmit() {
   submitting.value = true
   try {
     const payload = { ...form }
+    const expired = releaseDateExpired.value
     if (editingId.value) {
       await updateAdminMovie(editingId.value, payload)
-      ElMessage.success('电影资料已更新')
+      ElMessage.success(expired ? '电影资料已更新；上映日期已过，已自动下映并停售排片' : '电影资料已更新')
     } else {
       await createAdminMovie(payload)
-      ElMessage.success('电影已新增')
+      ElMessage.success(expired ? '电影已新增；上映日期已过，已自动下映并停售排片' : '电影已新增')
     }
     dialogVisible.value = false
     refreshAll()
@@ -619,6 +591,17 @@ async function handleUnbindExpired() {
   }
 }
 
+async function handleCloseExpired() {
+  closingExpired.value = true
+  try {
+    const res = await closeExpiredMovies()
+    ElMessage.success(res.closedCount ? `已自动下映 ${res.closedCount} 部上映日期已过的电影并停售其排片` : '当前无上映日期已过且仍上架的电影')
+    await refreshAll()
+  } catch (e) { /* 统一由响应拦截器提示 */ } finally {
+    closingExpired.value = false
+  }
+}
+
 async function handleDeleteExpired() {
   try {
     await ElMessageBox.confirm(
@@ -637,69 +620,6 @@ async function handleDeleteExpired() {
   } catch (e) { /* 统一由响应拦截器提示 */ } finally {
     deletingExpired.value = false
   }
-}
-
-async function openCategoryManager() {
-  await loadCategories()
-  resetCategoryForm()
-  categoryDialog.value = true
-}
-
-function resetCategoryForm() {
-  catEditingId.value = null
-  Object.assign(catForm, { name: '', sort: 0, status: 1 })
-}
-
-async function submitCategory() {
-  if (!catForm.name?.trim()) {
-    ElMessage.warning('请填写分类名称')
-    return
-  }
-  catSubmitting.value = true
-  try {
-    if (catEditingId.value) {
-      await updateAdminMovieCategory(catEditingId.value, catForm)
-      ElMessage.success('分类已更新')
-    } else {
-      await createAdminMovieCategory(catForm)
-      ElMessage.success('分类已新增')
-    }
-    resetCategoryForm()
-    await loadCategories()
-    loadOptions()
-  } catch (e) { /* 统一由响应拦截器提示 */ } finally {
-    catSubmitting.value = false
-  }
-}
-
-function openCategoryEdit(row) {
-  catEditingId.value = row.id
-  Object.assign(catForm, { name: row.name, sort: row.sort || 0, status: row.status })
-}
-
-async function toggleCategoryStatus(row) {
-  try {
-    await updateAdminMovieCategory(row.id, { name: row.name, sort: row.sort || 0, status: row.status === 1 ? 0 : 1 })
-    ElMessage.success('分类状态已更新')
-    await loadCategories()
-    loadOptions()
-  } catch (e) { /* 统一由响应拦截器提示 */ }
-}
-
-async function handleDeleteCategory(row) {
-  try {
-    await ElMessageBox.confirm(`确认删除分类「${row.name}」吗？`, '危险操作二次确认', {
-      type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger'
-    })
-  } catch (e) {
-    return
-  }
-  try {
-    await deleteAdminMovieCategory(row.id)
-    ElMessage.success('分类已删除')
-    await loadCategories()
-    loadOptions()
-  } catch (e) { /* 统一由响应拦截器提示 */ }
 }
 
 onMounted(() => {
@@ -729,5 +649,5 @@ onMounted(() => {
 .poster-row { display: flex; gap: 8px; width: 100%; }
 .field-tip { width: 100%; font-size: 12px; color: var(--text-muted-light); line-height: 1.5; margin-top: 2px; }
 .movie-form :deep(.el-input-number) { width: 100%; }
-.cat-add-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.release-warn { color: var(--color-error-text); font-weight: 500; }
 </style>

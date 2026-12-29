@@ -637,3 +637,12 @@ UPDATE `sys_config`
 UPDATE `sys_config`
    SET `config_desc` = '单笔订单最多改签次数（正整数，默认 2 次）'
  WHERE `config_key` = 'order.change.max.times';
+
+-- ============================================================================
+-- 九、独立电影分类管理菜单权限
+-- ============================================================================
+INSERT IGNORE INTO `sys_permission` (`id`, `parent_id`, `code`, `name`, `type`, `path`, `sort`, `status`) VALUES
+(129, 0, 'movie:category', '电影分类管理', 1, '/admin/movie-categories', 2, 1);
+
+INSERT IGNORE INTO `sys_role_permission` (`role_id`, `permission_id`) VALUES
+(1, 129), (3, 129);

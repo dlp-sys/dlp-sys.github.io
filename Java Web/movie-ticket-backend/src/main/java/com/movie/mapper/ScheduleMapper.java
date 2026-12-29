@@ -45,6 +45,9 @@ public interface ScheduleMapper extends BaseMapper<Schedule> {
      */
     int markStartedSchedules();
 
+    /** 电影下映时停售其未结束排片 */
+    int stopSellingByMovie(@Param("movieId") Long movieId);
+
     /**
      * 管理端分页查询场次（含影片/影院/影厅名称、余票、订单数、占用座位数）
      */

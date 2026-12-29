@@ -27,4 +27,8 @@ public class MovieCategory extends BaseEntity {
     /** 关联电影数量（非表字段，管理端列表展示用） */
     @TableField(exist = false)
     private Long movieCount;
+
+    /** 不允许删除时的原因说明（非表字段） */
+    @TableField(exist = false)
+    private String deleteLockReason;
 }

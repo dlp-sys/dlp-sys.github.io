@@ -22,6 +22,7 @@ import com.movie.mapper.ScheduleMapper;
 import com.movie.mapper.ScheduleSeatMapper;
 import com.movie.mapper.TicketMapper;
 import com.movie.query.PageQuery;
+import com.movie.service.CouponService;
 import com.movie.service.RefundRuleService;
 import com.movie.service.RefundService;
 import com.movie.service.SysMessageService;
@@ -56,6 +57,7 @@ public class RefundServiceImpl implements RefundService {
     private final SystemConfigService systemConfigService;
     private final SysMessageService sysMessageService;
     private final RefundRuleService refundRuleService;
+    private final CouponService couponService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -173,6 +175,16 @@ public class RefundServiceImpl implements RefundService {
         update.setRefundStatus(1);
         refundRecordMapper.updateById(update);
 
+        // 按命中的退票规则决定是否退回优惠券；无命中规则时回退全局配置 refund.coupon.return
+        BigDecimal base = (order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount())
+                .subtract(order.getRefundAmount() == null ? BigDecimal.ZERO : order.getRefundAmount())
+                .max(BigDecimal.ZERO);
+        RefundRuleMatchVO matched = refundRuleService.match(order, schedule, base, now);
+        boolean returnCoupon = matched.isMatched() && matched.getCouponReturn() != null
+                ? Integer.valueOf(1).equals(matched.getCouponReturn())
+                : systemConfigService.getBoolean("refund.coupon.return", true);
+        int releasedCoupons = returnCoupon ? couponService.releaseByOrderNo(order.getOrderNo()) : 0;
+
         Orders orderUpdate = new Orders();
         orderUpdate.setId(order.getId());
         orderUpdate.setOrderStatus(OrderStatusEnum.REFUNDED.getCode());
@@ -204,11 +216,12 @@ public class RefundServiceImpl implements RefundService {
 
         String feeTip = refund.getFee() != null && refund.getFee().compareTo(BigDecimal.ZERO) > 0
                 ? "（扣除手续费 ¥" + refund.getFee().toPlainString() + "）" : "";
+        String couponTip = releasedCoupons > 0 ? "优惠券已退回（仍在有效期内可继续使用）。" : "";
         sysMessageService.send(refund.getUserId(), "退票完成通知",
-                "订单 " + order.getOrderNo() + " 退票成功，退款 ¥" + refund.getAmount() + feeTip + " 已原路退回。",
+                "订单 " + order.getOrderNo() + " 退票成功，退款 ¥" + refund.getAmount() + feeTip + " 已原路退回。" + couponTip,
                 3, order.getOrderNo());
-        log.info("退票审核通过并完成退款: orderNo={}, refundNo={}, amount={}",
-                order.getOrderNo(), refund.getRefundNo(), refund.getAmount());
+        log.info("退票审核通过并完成退款: orderNo={}, refundNo={}, amount={}, releasedCoupons={}",
+                order.getOrderNo(), refund.getRefundNo(), refund.getAmount(), releasedCoupons);
         return refundRecordMapper.selectById(refundId);
     }
 

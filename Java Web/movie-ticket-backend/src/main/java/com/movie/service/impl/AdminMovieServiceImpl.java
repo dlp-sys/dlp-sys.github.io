@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,7 +84,7 @@ public class AdminMovieServiceImpl implements AdminMovieService {
                 Wrappers.<MovieCategory>lambdaQuery()
                         .orderByAsc(MovieCategory::getSort)
                         .orderByAsc(MovieCategory::getId));
-        categories.forEach(c -> c.setMovieCount(nvl(movieMapper.countMoviesByCategory(c.getId()))));
+        categories.forEach(this::fillCategoryDerived);
         return categories;
     }
 
@@ -111,6 +112,9 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         movie.setScore(dto.getScore() == null ? BigDecimal.ZERO : dto.getScore());
         movie.setHot(dto.getHot() == null ? 0 : dto.getHot());
         movieMapper.insert(movie);
+        if (isReleaseDateExpired(dto.getReleaseDate())) {
+            scheduleMapper.stopSellingByMovie(movie.getId());
+        }
         return getDetailOrThrow(movie.getId());
     }
 
@@ -123,15 +127,22 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         update.setId(id);
         applySaveDTO(update, dto);
         movieMapper.updateById(update);
+        if (isReleaseDateExpired(dto.getReleaseDate())) {
+            scheduleMapper.stopSellingByMovie(id);
+        }
         return getDetailOrThrow(id);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public AdminMovieVO updateStatus(Long id, Integer status) {
-        requireMovie(id);
+        Movie existing = requireMovie(id);
         if (status == null || status < 0 || status > 2) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "上映状态不合法（0-待上映，1-热映中，2-已下映）");
+        }
+        if (status != 2 && isReleaseDateExpired(existing.getReleaseDate())) {
+            throw new BusinessException(ResultCode.BAD_REQUEST,
+                    "上映日期 " + existing.getReleaseDate() + " 已过，无法上架，请先修改上映日期");
         }
         Movie update = new Movie();
         update.setId(id);
@@ -277,6 +288,7 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         MovieCategory category = new MovieCategory();
         applyCategory(category, dto);
         movieCategoryMapper.insert(category);
+        fillCategoryDerived(category);
         return category;
     }
 
@@ -292,7 +304,9 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         update.setId(id);
         applyCategory(update, dto);
         movieCategoryMapper.updateById(update);
-        return movieCategoryMapper.selectById(id);
+        MovieCategory saved = movieCategoryMapper.selectById(id);
+        fillCategoryDerived(saved);
+        return saved;
     }
 
     @Override
@@ -389,8 +403,20 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         movie.setPosterUrl(dto.getPosterUrl());
         movie.setDescription(dto.getDescription());
         movie.setScore(dto.getScore());
-        movie.setStatus(dto.getStatus());
+        // 上映日期早于当前日期时自动关闭（下映），不依赖前端传入的上映状态
+        movie.setStatus(isReleaseDateExpired(dto.getReleaseDate()) ? 2 : dto.getStatus());
         if (dto.getHot() != null) movie.setHot(dto.getHot());
+    }
+
+    private boolean isReleaseDateExpired(LocalDate releaseDate) {
+        return releaseDate != null && releaseDate.isBefore(LocalDate.now());
+    }
+
+    private void fillCategoryDerived(MovieCategory category) {
+        long count = nvl(movieMapper.countMoviesByCategory(category.getId()));
+        category.setMovieCount(count);
+        category.setDeleteLockReason(count > 0
+                ? "该分类下仍有 " + count + " 部电影，禁止删除" : null);
     }
 
     private void applyCategory(MovieCategory category, MovieCategorySaveDTO dto) {
@@ -438,6 +464,22 @@ public class AdminMovieServiceImpl implements AdminMovieService {
         if (reviews > 0) reason.append(reason.length() > 5 ? "、" : " ").append(reviews).append(" 条评价");
         reason.append("，禁止删除");
         vo.setDeleteLockReason(reason.toString());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int closeExpiredMovies() {
+        List<Movie> expired = movieMapper.selectList(Wrappers.<Movie>lambdaQuery()
+                .in(Movie::getStatus, 0, 1)
+                .lt(Movie::getReleaseDate, LocalDate.now()));
+        for (Movie movie : expired) {
+            Movie update = new Movie();
+            update.setId(movie.getId());
+            update.setStatus(2);
+            movieMapper.updateById(update);
+            scheduleMapper.stopSellingByMovie(movie.getId());
+        }
+        return expired.size();
     }
 
     private long nvl(Long value) {

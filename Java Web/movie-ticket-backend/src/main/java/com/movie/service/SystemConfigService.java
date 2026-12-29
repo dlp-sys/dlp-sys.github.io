@@ -15,6 +15,23 @@ public class SystemConfigService {
 
     private final SysConfigMapper sysConfigMapper;
 
+    public boolean getBoolean(String key, boolean defaultValue) {
+        SysConfig config = sysConfigMapper.selectOne(Wrappers.<SysConfig>lambdaQuery()
+                .eq(SysConfig::getConfigKey, key)
+                .last("LIMIT 1"));
+        if (config == null || config.getConfigValue() == null) {
+            return defaultValue;
+        }
+        String value = config.getConfigValue().trim();
+        if ("true".equalsIgnoreCase(value) || "1".equalsIgnoreCase(value)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(value) || "0".equalsIgnoreCase(value)) {
+            return false;
+        }
+        return defaultValue;
+    }
+
     public int getInt(String key, int defaultValue) {
         SysConfig config = sysConfigMapper.selectOne(Wrappers.<SysConfig>lambdaQuery()
                 .eq(SysConfig::getConfigKey, key)

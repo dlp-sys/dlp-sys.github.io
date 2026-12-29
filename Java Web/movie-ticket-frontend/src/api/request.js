@@ -22,7 +22,11 @@ service.interceptors.request.use(
   (error) => Promise.reject(error)
 )
 
+let unauthorizedHandled = false
+
 function handleUnauthorized() {
+  if (unauthorizedHandled) return
+  unauthorizedHandled = true
   removeToken()
   const currentPath = window.location.pathname + window.location.search
   if (!currentPath.startsWith('/login')) {
@@ -35,9 +39,11 @@ service.interceptors.response.use(
   (response) => {
     const res = response.data
     if (!res || typeof res.code !== 'number') {
+      unauthorizedHandled = false
       return res
     }
     if (res.code === 200) {
+      unauthorizedHandled = false
       return res.data
     }
     if (res.code === 401) {

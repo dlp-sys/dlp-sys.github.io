@@ -2,6 +2,7 @@ package com.movie.task;
 
 import com.movie.mapper.ScheduleMapper;
 import com.movie.mapper.ScheduleSeatMapper;
+import com.movie.service.AdminMovieService;
 import com.movie.service.OrderService;
 import com.movie.service.TicketService;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class OrderTimeoutTask {
     private final OrderService orderService;
     private final ScheduleMapper scheduleMapper;
     private final TicketService ticketService;
+    private final AdminMovieService adminMovieService;
 
     @Scheduled(fixedDelay = 60000, initialDelay = 10000)
     public void releaseExpiredLocks() {
@@ -53,6 +55,15 @@ public class OrderTimeoutTask {
         int expired = ticketService.expireOverdueTickets();
         if (expired > 0) {
             log.info("超时未核验电子票自动过期: {} 张", expired);
+        }
+    }
+
+    /** 上映日期已过的电影自动下映并停售未结束排片 */
+    @Scheduled(fixedDelay = 300000, initialDelay = 30000)
+    public void closeExpiredMovies() {
+        int closed = adminMovieService.closeExpiredMovies();
+        if (closed > 0) {
+            log.info("上映日期已过的电影自动下映: {} 部", closed);
         }
     }
 }

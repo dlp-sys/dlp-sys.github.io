@@ -24,6 +24,7 @@ export const ADMIN_MENU = [
     group: '内容与排片',
     items: [
       { path: '/admin/movies', title: '电影管理', icon: 'Film', permission: 'movie:list', roles: [], ready: true, batch: 'A1' },
+      { path: '/admin/movie-categories', title: '电影分类管理', icon: 'CollectionTag', permission: 'movie:category', roles: [], ready: true, batch: 'CAT' },
       { path: '/admin/cinemas', title: '影院影厅', icon: 'OfficeBuilding', permission: 'cinema:list', roles: [], ready: true, batch: 'A2' },
       { path: '/admin/schedules', title: '排片管理', icon: 'Calendar', permission: 'schedule:list', roles: [], ready: true, batch: 'M6' },
       { path: '/admin/seats', title: '座位管理', icon: 'Grid', permission: 'seat:list', roles: [], ready: true, batch: 'A3' }

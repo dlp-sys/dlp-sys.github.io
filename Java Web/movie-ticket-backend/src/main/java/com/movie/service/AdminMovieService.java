@@ -51,4 +51,7 @@ public interface AdminMovieService {
     void deleteCategory(Long id);
 
     String uploadPoster(MultipartFile file);
+
+    /** 自动下映上映日期已过的电影并停售其未结束排片，返回关闭数量 */
+    int closeExpiredMovies();
 }

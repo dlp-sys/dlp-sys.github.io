@@ -3,7 +3,7 @@
     <div class="toolbar">
       <div class="toolbar-left">
         <h3>订单管理</h3>
-        <el-select v-model="orderStatus" placeholder="全部状态" clearable style="width: 150px" @change="loadOrders">
+        <el-select v-model="orderStatus" placeholder="全部状态" clearable style="width: 150px" @change="handleStatusChange">
           <el-option label="待支付" :value="1" />
           <el-option label="已支付" :value="2" />
           <el-option label="已取消" :value="3" />
@@ -121,6 +121,11 @@ function displayStatusTag(row) {
 function displayStatusTip(row) {
   const base = `原始状态：${statusText(row.orderStatus)}`
   return row.expireReason ? `${base}；${row.expireReason}` : base
+}
+
+function handleStatusChange() {
+  pageNum.value = 1
+  loadOrders()
 }
 
 async function loadOrders() {

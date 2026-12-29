@@ -43,6 +43,9 @@
         INNER JOIN cinema c ON c.id = sc.cinema_id AND c.deleted = 0
         INNER JOIN hall h ON h.id = sc.hall_id AND h.deleted = 0
         WHERE sc.deleted = 0
+          AND sc.sale_status = 1
+          AND sc.status = 1
+          AND sc.start_time &gt; NOW()
         <if test="movieId != null">
             AND sc.movie_id = #{movieId}
         </if>
@@ -74,6 +77,14 @@
         UPDATE schedule
         SET status = 2, update_time = NOW()
         WHERE deleted = 0 AND status = 1 AND start_time &lt;= NOW()
+    </update>
+
+    <!-- 电影上映日期过期下映时，停售其尚未结束的售票中排片 -->
+    <update id="stopSellingByMovie">
+        UPDATE schedule
+        SET sale_status = 2, update_time = NOW()
+        WHERE deleted = 0 AND movie_id = #{movieId}
+          AND status = 1 AND sale_status = 1 AND end_time &gt; NOW()
     </update>
 
     <!-- 管理端场次列表公共列与关联表 -->

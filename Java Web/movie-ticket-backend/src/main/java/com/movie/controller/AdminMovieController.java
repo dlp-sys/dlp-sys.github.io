@@ -91,6 +91,13 @@ public class AdminMovieController {
         return Result.success(Map.of("url", adminMovieService.uploadPoster(file)));
     }
 
+    @Operation(summary = "检查并自动下映上映日期已过的电影，同时停售其未结束排片")
+    @PostMapping("/close-expired")
+    public Result<Map<String, Object>> closeExpiredMovies() {
+        SecurityUtils.requireAdmin();
+        return Result.success(Map.of("closedCount", adminMovieService.closeExpiredMovies()));
+    }
+
     @Operation(summary = "一键删除所有可删除的已过期电影")
     @DeleteMapping("/expired")
     public Result<Map<String, Object>> deleteExpiredMovies() {

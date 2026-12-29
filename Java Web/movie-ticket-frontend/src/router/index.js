@@ -149,6 +149,12 @@ const routes = [
         meta: { title: '排片管理' }
       },
       {
+        path: 'movie-categories',
+        name: 'AdminMovieCategories',
+        component: () => import('@/views/admin/AdminMovieCategories.vue'),
+        meta: { title: '电影分类管理' }
+      },
+      {
         path: 'movies',
         name: 'AdminMovies',
         component: () => import('@/views/admin/AdminMovies.vue'),
