@@ -1,11 +1,14 @@
 package com.movie.ticket.data.remote
 
 import com.movie.ticket.data.model.AdminMovie
+import com.movie.ticket.data.model.AdminSchedule
 import com.movie.ticket.data.model.AdminStatistics
 import com.movie.ticket.data.model.AdminTicket
 import com.movie.ticket.data.model.ApiResponse
 import com.movie.ticket.data.model.Order
 import com.movie.ticket.data.model.PageResult
+import com.movie.ticket.data.model.RefundAuditRequest
+import com.movie.ticket.data.model.RefundRecord
 import com.movie.ticket.data.model.TicketStats
 import com.movie.ticket.data.model.TicketVerifyRequest
 import com.movie.ticket.data.model.TicketVerifyResult
@@ -21,7 +24,7 @@ import retrofit2.http.Query
 import retrofit2.http.QueryMap
 
 /**
- * 管理端接口：与 movie-ticket-backend 的 /api/admin/** Controller 一一对应。
+ * 管理端接口：与 movie-ticket-backend 的 /api/admin Controller 一一对应。
  * 后端 JwtInterceptor 会校验 ADMIN 角色，非管理员返回 403。
  */
 interface AdminApiService {
@@ -71,6 +74,20 @@ interface AdminApiService {
         @Path("id") id: Long,
         @Query("hot") hot: Int
     ): ApiResponse<AdminMovie>
+
+    // ---------- 退票审核 ----------
+    @GET("api/admin/refunds")
+    suspend fun refunds(@QueryMap params: Map<String, String>): ApiResponse<PageResult<RefundRecord>>
+
+    @PUT("api/admin/refunds/{id}/audit")
+    suspend fun auditRefund(
+        @Path("id") id: Long,
+        @Body body: RefundAuditRequest
+    ): ApiResponse<RefundRecord>
+
+    // ---------- 排片查询 ----------
+    @GET("api/admin/schedules")
+    suspend fun schedules(@QueryMap params: Map<String, String>): ApiResponse<PageResult<AdminSchedule>>
 
     // ---------- 用户管理 ----------
     @GET("api/admin/users")

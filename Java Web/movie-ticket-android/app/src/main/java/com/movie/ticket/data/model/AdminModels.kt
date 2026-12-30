@@ -1,7 +1,7 @@
 package com.movie.ticket.data.model
 
 /**
- * 管理端数据模型：与后端 /api/admin/** 接口返回的 VO 一一对应。
+ * 管理端数据模型：与后端 /api/admin 接口返回的 VO 一一对应。
  */
 
 /** 电子票（TicketVO）：核验管理视图 */
@@ -56,6 +56,38 @@ data class TicketVerifyResult(
 
 /** 核销请求（TicketVerifyDTO） */
 data class TicketVerifyRequest(val code: String)
+
+/** 退票审核请求（RefundAuditDTO） */
+data class RefundAuditRequest(val approve: Boolean)
+
+/** 管理端排片场次（AdminScheduleVO：场次字段 + 订单/座位统计） */
+data class AdminSchedule(
+    val id: Long = 0,
+    val movieId: Long? = null,
+    val movieName: String? = null,
+    val posterUrl: String? = null,
+    val duration: Int? = null,
+    val cinemaId: Long? = null,
+    val cinemaName: String? = null,
+    val hallId: Long? = null,
+    val hallName: String? = null,
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val price: Double? = null,
+    /** 1-售票中 2-已开场 3-已结束 4-已取消 */
+    val status: Int? = null,
+    /** 1-售票中 2-停售 */
+    val saleStatus: Int? = null,
+    val scheduleType: Int? = null,
+    val languageVersion: String? = null,
+    val availableSeats: Int? = null,
+    val totalSeats: Int? = null,
+    val orderCount: Long = 0,
+    val occupiedSeats: Int = 0,
+    val soldSeats: Int = 0,
+    val coreEditable: Boolean? = null,
+    val coreLockReason: String? = null
+)
 
 /** 验票统计 */
 data class TicketStats(

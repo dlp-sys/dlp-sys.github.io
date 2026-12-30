@@ -22,6 +22,9 @@ public interface OrderService {
 
     OrderVO getOrderDetail(Long userId, String orderNo, boolean admin);
 
+    /** 管理端订单详情：复用用户端组装逻辑，影院管理员仅可查看本影院订单 */
+    OrderVO getAdminOrderDetail(String orderNo);
+
     void cancelOrderByUser(Long userId, String orderNo);
 
     /** 用户删除本人订单：待支付先释放座位与优惠券，已支付须先退票 */

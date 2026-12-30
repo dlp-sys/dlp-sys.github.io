@@ -25,7 +25,8 @@ public interface TicketMapper extends BaseMapper<Ticket> {
                                @Param("now") LocalDateTime now,
                                @Param("graceMinutes") int graceMinutes,
                                @Param("offset") Integer offset,
-                               @Param("size") Integer size);
+                               @Param("size") Integer size,
+                               @Param("cinemaId") Long cinemaId);
 
     Long countTickets(@Param("keyword") String keyword,
                       @Param("status") Integer status,
@@ -33,7 +34,8 @@ public interface TicketMapper extends BaseMapper<Ticket> {
                       @Param("date") LocalDate date,
                       @Param("verifiableOnly") boolean verifiableOnly,
                       @Param("now") LocalDateTime now,
-                      @Param("graceMinutes") int graceMinutes);
+                      @Param("graceMinutes") int graceMinutes,
+                      @Param("cinemaId") Long cinemaId);
 
     TicketVO selectTicketVOById(@Param("id") Long id,
                                 @Param("now") LocalDateTime now,
@@ -43,7 +45,8 @@ public interface TicketMapper extends BaseMapper<Ticket> {
                                   @Param("now") LocalDateTime now,
                                   @Param("graceMinutes") int graceMinutes);
 
-    List<Map<String, Object>> countByStatus();
+    /** 按票状态统计张数；cinemaId 非空时仅统计该影院场次的电子票 */
+    List<Map<String, Object>> countByStatus(@Param("cinemaId") Long cinemaId);
 
     /** 批量将已超出核验截止时间、仍未核验的有效票置为已过期(4) */
     int expireOverdueTickets(@Param("now") LocalDateTime now,
@@ -53,5 +56,6 @@ public interface TicketMapper extends BaseMapper<Ticket> {
     int expireTicketById(@Param("id") Long id, @Param("now") LocalDateTime now);
 
     /** CAS 核验：仅允许将有效票(1)置为已检票(2)，防止并发重复核验 */
-    int verifyTicket(@Param("id") Long id, @Param("now") LocalDateTime now);
+    int verifyTicket(@Param("id") Long id, @Param("now") LocalDateTime now,
+                     @Param("cinemaId") Long cinemaId);
 }

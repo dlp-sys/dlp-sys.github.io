@@ -49,11 +49,13 @@ public class TicketServiceImpl implements TicketService {
         LocalDateTime now = LocalDateTime.now();
         int grace = graceMinutes();
         boolean onlyVerifiable = Boolean.TRUE.equals(verifiableOnly);
+        // 影院管理员仅可查询本影院场次的电子票；全域管理员 cinemaId 为 null，条件不生效
+        Long cinemaScope = SecurityUtils.getCinemaId();
         List<TicketVO> records = ticketMapper.pageTickets(keyword, status, scheduleId, date,
-                onlyVerifiable, now, grace, (pn - 1) * ps, ps);
+                onlyVerifiable, now, grace, (pn - 1) * ps, ps, cinemaScope);
         records.forEach(this::applyVerifyFlags);
         long total = ticketMapper.countTickets(keyword, status, scheduleId, date,
-                onlyVerifiable, now, grace);
+                onlyVerifiable, now, grace, cinemaScope);
         return PageResult.of(records, total, pn, ps);
     }
 
@@ -74,7 +76,7 @@ public class TicketServiceImpl implements TicketService {
         SecurityUtils.requireAdmin();
         expireOverdueTickets();
         Map<Integer, Integer> counts = new LinkedHashMap<>();
-        for (Map<String, Object> row : ticketMapper.countByStatus()) {
+        for (Map<String, Object> row : ticketMapper.countByStatus(SecurityUtils.getCinemaId())) {
             Object s = row.get("status");
             Object t = row.get("total");
             if (s != null && t != null) {
@@ -134,6 +136,17 @@ public class TicketServiceImpl implements TicketService {
         return Math.max(0, systemConfigService.getInt(CONFIG_GRACE_MINUTES, 0));
     }
 
+    /**
+     * 管理员影院维度校验：影院管理员只能核销本影院场次的电子票
+     * verify(code) 与 verifyById(id) 均经由 doVerify 走此校验
+     */
+    private void checkCinemaScope(TicketVO ticket) {
+        Long cinemaScope = SecurityUtils.getCinemaId();
+        if (cinemaScope != null && !cinemaScope.equals(ticket.getCinemaId())) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "该电子票不属于当前影院");
+        }
+    }
+
     private TicketVO findByCode(String input) {
         LocalDateTime now = LocalDateTime.now();
         int grace = graceMinutes();
@@ -169,6 +182,7 @@ public class TicketServiceImpl implements TicketService {
 
     private TicketVerifyVO doVerify(TicketVO ticket) {
         LocalDateTime now = LocalDateTime.now();
+        checkCinemaScope(ticket);
         Integer status = ticket.getTicketStatus();
         if (status == null || status == 0) {
             throw new BusinessException(ResultCode.BAD_REQUEST, "电子票尚未出票，无法核验");
@@ -192,7 +206,7 @@ public class TicketServiceImpl implements TicketService {
             throw new BusinessException(ResultCode.CONFLICT, "该电子票已超过核验有效期" + deadline + "，已自动过期");
         }
 
-        int updated = ticketMapper.verifyTicket(ticket.getId(), now);
+        int updated = ticketMapper.verifyTicket(ticket.getId(), now, SecurityUtils.getCinemaId());
         if (updated != 1) {
             throw new BusinessException(ResultCode.CONFLICT, "电子票状态已变更，请刷新后重新核验");
         }

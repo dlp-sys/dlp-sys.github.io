@@ -45,7 +45,8 @@ import com.movie.ticket.util.dateTimeText
 @Composable
 fun AdminTicketsScreen(
     onBack: () -> Unit,
-    onLogin: () -> Unit
+    onLogin: () -> Unit,
+    initialKeyword: String = ""
 ) {
     if (!adminAccess()) {
         AdminDenied(title = "电子票管理", onBack = onBack, onLogin = onLogin)
@@ -53,7 +54,9 @@ fun AdminTicketsScreen(
     }
 
     val viewModel: AdminTicketsViewModel = viewModel(
-        factory = viewModelFactory { initializer { AdminTicketsViewModel(AppGraph.adminRepository) } }
+        factory = viewModelFactory {
+            initializer { AdminTicketsViewModel(AppGraph.adminRepository, initialKeyword) }
+        }
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -101,6 +104,20 @@ fun AdminTicketsScreen(
                         text = tab.second,
                         selected = state.status == tab.first,
                         onClick = { viewModel.setStatus(tab.first) }
+                    )
+                }
+                item {
+                    SelectChip(
+                        text = "仅可核验",
+                        selected = state.verifiableOnly,
+                        onClick = { viewModel.setVerifiableOnly(!state.verifiableOnly) }
+                    )
+                }
+                item {
+                    SelectChip(
+                        text = "今天",
+                        selected = state.todayOnly,
+                        onClick = { viewModel.setTodayOnly(!state.todayOnly) }
                     )
                 }
             }

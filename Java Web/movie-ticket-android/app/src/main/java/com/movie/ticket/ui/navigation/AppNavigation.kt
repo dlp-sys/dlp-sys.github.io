@@ -32,6 +32,8 @@ import com.movie.ticket.ui.home.HomeScreen
 import com.movie.ticket.ui.admin.AdminHomeScreen
 import com.movie.ticket.ui.admin.AdminMovieScreen
 import com.movie.ticket.ui.admin.AdminOrderScreen
+import com.movie.ticket.ui.admin.AdminRefundScreen
+import com.movie.ticket.ui.admin.AdminScheduleScreen
 import com.movie.ticket.ui.admin.AdminTicketsScreen
 import com.movie.ticket.ui.admin.AdminUserScreen
 import com.movie.ticket.ui.admin.TicketVerifyScreen
@@ -71,18 +73,23 @@ object Routes {
     // 管理员功能
     const val ADMIN = "admin"
     const val ADMIN_VERIFY = "admin/verify"
-    const val ADMIN_TICKETS = "admin/tickets"
+    const val ADMIN_TICKETS = "admin/tickets?keyword={keyword}"
     const val ADMIN_ORDERS = "admin/orders"
+    const val ADMIN_REFUNDS = "admin/refunds"
+    const val ADMIN_SCHEDULES = "admin/schedules"
     const val ADMIN_MOVIES = "admin/movies"
     const val ADMIN_USERS = "admin/users"
 
     fun showtimes(movieId: Long? = null, cinemaId: Long? = null): String =
         "showtimes?movieId=${movieId ?: 0}&cinemaId=${cinemaId ?: 0}"
 
-    fun movie(id: Long): String = "movie/$id"
-    fun seat(id: Long): String = "seat/$id"
+    fun movie(id: Long): String = "movie/$id"    fun seat(id: Long): String = "seat/$id"
     fun order(orderNo: String): String = "order/$orderNo"
     fun change(orderNo: String): String = "change?orderNo=$orderNo"
+
+    /** 电子票管理页，可按订单号预置搜索关键字 */
+    fun adminTickets(keyword: String? = null): String =
+        "admin/tickets?keyword=${keyword.orEmpty()}"
 }
 
 private val MAIN_ROUTES = setOf("home", "showtimes", "orders", "profile")
@@ -264,7 +271,8 @@ fun AppRoot() {
                     onMember = { navController.navigate(Routes.MEMBER) },
                     onChanges = { navController.navigate(Routes.MY_CHANGES) },
                     onEditProfile = { navController.navigate(Routes.EDIT_PROFILE) },
-                    onAdmin = { navController.navigate(Routes.ADMIN) }
+                    onAdmin = { navController.navigate(Routes.ADMIN) },
+                    onAdminVerify = { navController.navigate(Routes.ADMIN_VERIFY) }
                 )
             }
 
@@ -313,10 +321,12 @@ fun AppRoot() {
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.LOGIN) },
                     onVerify = { navController.navigate(Routes.ADMIN_VERIFY) },
-                    onTickets = { navController.navigate(Routes.ADMIN_TICKETS) },
+                    onTickets = { navController.navigate(Routes.adminTickets()) },
                     onOrders = { navController.navigate(Routes.ADMIN_ORDERS) },
                     onMovies = { navController.navigate(Routes.ADMIN_MOVIES) },
-                    onUsers = { navController.navigate(Routes.ADMIN_USERS) }
+                    onUsers = { navController.navigate(Routes.ADMIN_USERS) },
+                    onRefunds = { navController.navigate(Routes.ADMIN_REFUNDS) },
+                    onSchedules = { navController.navigate(Routes.ADMIN_SCHEDULES) }
                 )
             }
 
@@ -327,8 +337,17 @@ fun AppRoot() {
                 )
             }
 
-            composable(Routes.ADMIN_TICKETS) {
+            composable(
+                route = Routes.ADMIN_TICKETS,
+                arguments = listOf(
+                    navArgument("keyword") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { entry ->
                 AdminTicketsScreen(
+                    initialKeyword = entry.arguments?.getString("keyword").orEmpty(),
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.LOGIN) }
                 )
@@ -337,7 +356,8 @@ fun AppRoot() {
             composable(Routes.ADMIN_ORDERS) {
                 AdminOrderScreen(
                     onBack = { navController.popBackStack() },
-                    onLogin = { navController.navigate(Routes.LOGIN) }
+                    onLogin = { navController.navigate(Routes.LOGIN) },
+                    onOpenTickets = { navController.navigate(Routes.adminTickets(it)) }
                 )
             }
 
@@ -350,6 +370,20 @@ fun AppRoot() {
 
             composable(Routes.ADMIN_USERS) {
                 AdminUserScreen(
+                    onBack = { navController.popBackStack() },
+                    onLogin = { navController.navigate(Routes.LOGIN) }
+                )
+            }
+
+            composable(Routes.ADMIN_REFUNDS) {
+                AdminRefundScreen(
+                    onBack = { navController.popBackStack() },
+                    onLogin = { navController.navigate(Routes.LOGIN) }
+                )
+            }
+
+            composable(Routes.ADMIN_SCHEDULES) {
+                AdminScheduleScreen(
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.LOGIN) }
                 )

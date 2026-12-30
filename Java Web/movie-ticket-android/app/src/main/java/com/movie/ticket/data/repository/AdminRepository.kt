@@ -1,10 +1,13 @@
 package com.movie.ticket.data.repository
 
 import com.movie.ticket.data.model.AdminMovie
+import com.movie.ticket.data.model.AdminSchedule
 import com.movie.ticket.data.model.AdminStatistics
 import com.movie.ticket.data.model.AdminTicket
 import com.movie.ticket.data.model.Order
 import com.movie.ticket.data.model.PageResult
+import com.movie.ticket.data.model.RefundAuditRequest
+import com.movie.ticket.data.model.RefundRecord
 import com.movie.ticket.data.model.TicketStats
 import com.movie.ticket.data.model.TicketVerifyRequest
 import com.movie.ticket.data.model.TicketVerifyResult
@@ -61,6 +64,17 @@ class AdminRepository(private val client: ApiClient) {
 
     suspend fun updateMovieHot(id: Long, hot: Int): AdminMovie =
         client.execute { client.adminApi.updateMovieHot(id, hot) }
+
+    // ---------- 退票审核 ----------
+    suspend fun refunds(params: Map<String, String>): PageResult<RefundRecord> =
+        client.execute { client.adminApi.refunds(params) }
+
+    suspend fun auditRefund(id: Long, approve: Boolean): RefundRecord =
+        client.execute { client.adminApi.auditRefund(id, RefundAuditRequest(approve)) }
+
+    // ---------- 排片查询 ----------
+    suspend fun schedules(params: Map<String, String>): PageResult<AdminSchedule> =
+        client.execute { client.adminApi.schedules(params) }
 
     // ---------- 用户管理 ----------
     suspend fun users(params: Map<String, String>): PageResult<UserInfo> =

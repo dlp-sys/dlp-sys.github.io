@@ -1,5 +1,6 @@
 package com.movie.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -39,6 +40,7 @@ import com.movie.service.SysMessageService;
 import com.movie.service.TicketService;
 import com.movie.service.SystemConfigService;
 import com.movie.utils.BusinessNoGenerator;
+import com.movie.utils.SecurityUtils;
 import com.movie.vo.OrderVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -198,18 +200,20 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public PageResult<OrderVO> pageAllOrders(PageQuery query, Integer orderStatus, Boolean expiredOnly) {
+        // 影院管理员强制仅查询本影院订单；全域管理员 cinemaId 为 null，条件不生效
+        Long cinemaScope = SecurityUtils.getCinemaId();
         if (!Boolean.TRUE.equals(expiredOnly)) {
             IPage<Orders> page = ordersMapper.selectPage(
                     new Page<>(query.getPageNum(), query.getPageSize()),
-                    Wrappers.<Orders>lambdaQuery()
+                    applyCinemaScope(Wrappers.<Orders>lambdaQuery()
                             .eq(orderStatus != null, Orders::getOrderStatus, orderStatus)
-                            .orderByDesc(Orders::getCreateTime));
+                            .orderByDesc(Orders::getCreateTime), cinemaScope));
             return toPageResult(page);
         }
         // 过期判定依赖场次放映时间，先按状态筛选后在内存中判定并手工分页
-        List<Orders> all = ordersMapper.selectList(Wrappers.<Orders>lambdaQuery()
+        List<Orders> all = ordersMapper.selectList(applyCinemaScope(Wrappers.<Orders>lambdaQuery()
                 .eq(orderStatus != null, Orders::getOrderStatus, orderStatus)
-                .orderByDesc(Orders::getCreateTime));
+                .orderByDesc(Orders::getCreateTime), cinemaScope));
         List<OrderVO> expired = all.stream()
                 .map(this::buildOrderVO)
                 .filter(vo -> Boolean.TRUE.equals(vo.getExpired()))
@@ -228,6 +232,18 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(ResultCode.FORBIDDEN);
         }
         ticketService.expireOverdueTickets();
+        return buildOrderVO(order);
+    }
+
+    @Override
+    public OrderVO getAdminOrderDetail(String orderNo) {
+        Orders order = requireOrder(orderNo);
+        Long cinemaScope = SecurityUtils.getCinemaId();
+        if (cinemaScope != null && !cinemaScope.equals(resolveOrderCinemaId(order))) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "该订单不属于当前影院");
+        }
+        ticketService.expireOverdueTickets();
+        // 复用用户端订单详情的组装逻辑（明细/电子票/支付记录）
         return buildOrderVO(order);
     }
 
@@ -564,6 +580,22 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(ResultCode.NOT_FOUND, "订单不存在");
         }
         return order;
+    }
+
+    /** 订单所属场次的影院 ID（订单 → schedule.cinema_id） */
+    private Long resolveOrderCinemaId(Orders order) {
+        if (order.getScheduleId() == null) {
+            return null;
+        }
+        Schedule schedule = scheduleMapper.selectById(order.getScheduleId());
+        return schedule == null ? null : schedule.getCinemaId();
+    }
+
+    /** 影院维度过滤：限定订单所属场次的影院；cinemaId 为 null（全域管理员）时不追加条件 */
+    private LambdaQueryWrapper<Orders> applyCinemaScope(LambdaQueryWrapper<Orders> wrapper, Long cinemaId) {
+        return wrapper.apply(cinemaId != null,
+                "schedule_id IN (SELECT sc.id FROM schedule sc WHERE sc.deleted = 0 AND sc.cinema_id = {0})",
+                cinemaId);
     }
 
     private OrderVO buildOrderVO(Orders order) {

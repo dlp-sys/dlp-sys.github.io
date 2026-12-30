@@ -2,10 +2,13 @@ package com.movie.ticket.ui.admin
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.movie.ticket.AppGraph
 import com.movie.ticket.data.model.AdminMovie
+import com.movie.ticket.data.model.AdminSchedule
 import com.movie.ticket.data.model.AdminStatistics
 import com.movie.ticket.data.model.AdminTicket
 import com.movie.ticket.data.model.Order
+import com.movie.ticket.data.model.RefundRecord
 import com.movie.ticket.data.model.TicketStats
 import com.movie.ticket.data.model.TicketVerifyResult
 import com.movie.ticket.data.model.UserInfo
@@ -17,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 // ---------------- 管理后台首页：验票统计 + 数据概览 ----------------
 
@@ -25,30 +29,53 @@ data class AdminHomeState(
     val error: String? = null,
     val ticketStats: TicketStats? = null,
     val statistics: AdminStatistics? = null,
+    /** 统计接口失败时不再用 0 冒充真实数据 */
+    val statisticsFailed: Boolean = false,
+    /** 当前管理员的影院范围；null 表示全域管理员 */
+    val cinemaId: Long? = null,
+    val cinemaName: String? = null,
     val busy: Boolean = false,
+    val preview: Map<String, Any>? = null,
+    val previewTip: String? = null,
     val message: String? = null
 )
 
 class AdminHomeViewModel(private val repository: AdminRepository) : ViewModel() {
 
-    private val _state = MutableStateFlow(AdminHomeState())
-    val state: StateFlow<AdminHomeState> = _state.asStateFlow()
+    /** 当前管理员的影院范围：null 为全域管理员（可看全局统计与运维操作） */
+    private val cinemaScope: Long? = AppGraph.session.user?.cinemaId
 
-    init {
-        load()
-    }
+    private val _state = MutableStateFlow(AdminHomeState(cinemaId = cinemaScope))
+    val state: StateFlow<AdminHomeState> = _state.asStateFlow()
 
     fun load() {
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching {
                 val stats = repository.ticketStats()
-                // 统计数据缺少时不影响验票能力
-                val statistics = runCatching { repository.statistics() }.getOrNull()
-                stats to statistics
-            }.onSuccess { (stats, statistics) ->
+                // 影院管理员没有全局统计权限，直接跳过请求，避免 403 提示
+                val statistics = if (cinemaScope == null) {
+                    runCatching { repository.statistics() }.getOrNull()
+                } else {
+                    null
+                }
+                val cinemaName = cinemaScope?.let { id ->
+                    runCatching {
+                        AppGraph.catalogRepository.cinemas().firstOrNull { it.id == id }?.name
+                    }.getOrNull()
+                }
+                Triple(stats, statistics, cinemaName)
+            }.onSuccess { (stats, statistics, cinemaName) ->
                 _state.update {
-                    it.copy(loading = false, error = null, ticketStats = stats, statistics = statistics)
+                    it.copy(
+                        loading = false,
+                        error = null,
+                        ticketStats = stats,
+                        statistics = statistics,
+                        statisticsFailed = cinemaScope == null && statistics == null,
+                        cinemaId = cinemaScope,
+                        cinemaName = cinemaName
+                    )
                 }
             }.onFailure { throwable ->
                 _state.update {
@@ -75,11 +102,35 @@ class AdminHomeViewModel(private val repository: AdminRepository) : ViewModel() 
         }
     }
 
-    /** 清理过期订单（未支付订单删除、已结束已支付订单归档） */
-    fun cleanupExpiredOrders() {
+    /** 预览可清理的过期订单，确认后再执行 */
+    fun previewCleanup() {
         if (_state.value.busy) return
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
+            runCatching { repository.previewExpiredOrders() }
+                .onSuccess { result ->
+                    val count = result.asInt("count") ?: 0
+                    val deletable = result.asInt("deletable") ?: 0
+                    val archivable = result.asInt("archivable") ?: 0
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            preview = result,
+                            previewTip = "可清理 $count 笔：删除未支付 $deletable 笔、归档已结束已支付 $archivable 笔"
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _state.update { it.copy(busy = false, message = throwable.message ?: "预览失败") }
+                }
+        }
+    }
+
+    /** 清理过期订单（未支付订单删除、已结束已支付订单归档） */
+    fun confirmCleanup() {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, preview = null, previewTip = null) }
             runCatching { repository.cleanupExpiredOrders() }
                 .onSuccess { result ->
                     val deleted = result.asInt("deleted") ?: 0
@@ -97,6 +148,10 @@ class AdminHomeViewModel(private val repository: AdminRepository) : ViewModel() 
                     _state.update { it.copy(busy = false, message = throwable.message ?: "清理失败") }
                 }
         }
+    }
+
+    fun dismissPreview() {
+        _state.update { it.copy(preview = null, previewTip = null) }
     }
 
     fun consumeMessage() {
@@ -170,18 +225,19 @@ data class AdminTicketState(
     val pageSize: Long = 10,
     val status: Int? = null,
     val keyword: String = "",
+    val verifiableOnly: Boolean = false,
+    val todayOnly: Boolean = false,
     val busyId: Long? = null,
     val message: String? = null
 )
 
-class AdminTicketsViewModel(private val repository: AdminRepository) : ViewModel() {
+class AdminTicketsViewModel(
+    private val repository: AdminRepository,
+    initialKeyword: String = ""
+) : ViewModel() {
 
-    private val _state = MutableStateFlow(AdminTicketState())
+    private val _state = MutableStateFlow(AdminTicketState(keyword = initialKeyword))
     val state: StateFlow<AdminTicketState> = _state.asStateFlow()
-
-    init {
-        load()
-    }
 
     fun load(reset: Boolean = true) {
         val page = if (reset) 1 else _state.value.pageNum + 1
@@ -193,7 +249,9 @@ class AdminTicketsViewModel(private val repository: AdminRepository) : ViewModel
                         "pageNum" to page,
                         "pageSize" to _state.value.pageSize,
                         "status" to _state.value.status,
-                        "keyword" to _state.value.keyword.trim().takeIf { it.isNotEmpty() }
+                        "keyword" to _state.value.keyword.trim().takeIf { it.isNotEmpty() },
+                        "verifiableOnly" to if (_state.value.verifiableOnly) "true" else null,
+                        "date" to if (_state.value.todayOnly) LocalDate.now().toString() else null
                     )
                 )
             }.onSuccess { result ->
@@ -223,6 +281,20 @@ class AdminTicketsViewModel(private val repository: AdminRepository) : ViewModel
     fun setStatus(status: Int?) {
         if (_state.value.status == status) return
         _state.update { it.copy(status = status, tickets = emptyList(), pageNum = 1) }
+        load(reset = true)
+    }
+
+    /** 仅看可核验电子票（现场检票常用） */
+    fun setVerifiableOnly(value: Boolean) {
+        if (_state.value.verifiableOnly == value) return
+        _state.update { it.copy(verifiableOnly = value, tickets = emptyList(), pageNum = 1) }
+        load(reset = true)
+    }
+
+    /** 仅看今天的场次电子票 */
+    fun setTodayOnly(value: Boolean) {
+        if (_state.value.todayOnly == value) return
+        _state.update { it.copy(todayOnly = value, tickets = emptyList(), pageNum = 1) }
         load(reset = true)
     }
 
@@ -272,10 +344,6 @@ class AdminOrdersViewModel(private val repository: AdminRepository) : ViewModel(
 
     private val _state = MutableStateFlow(AdminOrderState())
     val state: StateFlow<AdminOrderState> = _state.asStateFlow()
-
-    init {
-        load()
-    }
 
     fun load(reset: Boolean = true) {
         val page = if (reset) 1 else _state.value.pageNum + 1
@@ -385,10 +453,6 @@ class AdminMoviesViewModel(private val repository: AdminRepository) : ViewModel(
 
     private val _state = MutableStateFlow(AdminMovieState())
     val state: StateFlow<AdminMovieState> = _state.asStateFlow()
-
-    init {
-        load()
-    }
 
     fun load(reset: Boolean = true) {
         val page = if (reset) 1 else _state.value.pageNum + 1
@@ -500,10 +564,6 @@ class AdminUsersViewModel(private val repository: AdminRepository) : ViewModel()
     private val _state = MutableStateFlow(AdminUserState())
     val state: StateFlow<AdminUserState> = _state.asStateFlow()
 
-    init {
-        load()
-    }
-
     fun load(reset: Boolean = true) {
         val page = if (reset) 1 else _state.value.pageNum + 1
         viewModelScope.launch {
@@ -570,5 +630,161 @@ class AdminUsersViewModel(private val repository: AdminRepository) : ViewModel()
 
     fun consumeMessage() {
         _state.update { it.copy(message = null) }
+    }
+}
+
+// ---------------- 退票审核 ----------------
+
+data class AdminRefundState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val refunds: List<RefundRecord> = emptyList(),
+    val total: Long = 0,
+    val pageNum: Long = 1,
+    val pageSize: Long = 10,
+    /** 0-待审核 1-已退款 2-已驳回；null 表示全部 */
+    val status: Int? = null,
+    val busyId: Long? = null,
+    val message: String? = null
+)
+
+class AdminRefundViewModel(private val repository: AdminRepository) : ViewModel() {
+
+    private val _state = MutableStateFlow(AdminRefundState())
+    val state: StateFlow<AdminRefundState> = _state.asStateFlow()
+
+    fun load(reset: Boolean = true) {
+        val page = if (reset) 1 else _state.value.pageNum + 1
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            runCatching {
+                repository.refunds(
+                    queryMap(
+                        "pageNum" to page,
+                        "pageSize" to _state.value.pageSize,
+                        "refundStatus" to _state.value.status
+                    )
+                )
+            }.onSuccess { result ->
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        pageNum = page,
+                        total = result.total,
+                        refunds = if (reset) result.items() else it.refunds + result.items()
+                    )
+                }
+            }.onFailure { throwable ->
+                _state.update { it.copy(loading = false, error = throwable.message ?: "退票申请加载失败") }
+            }
+        }
+    }
+
+    fun setStatus(status: Int?) {
+        if (_state.value.status == status) return
+        _state.update { it.copy(status = status, refunds = emptyList(), pageNum = 1) }
+        load(reset = true)
+    }
+
+    /** 审核退票申请：approve=true 通过并退款，false 驳回 */
+    fun audit(refund: RefundRecord, approve: Boolean) {
+        if (_state.value.busyId != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(busyId = refund.id) }
+            runCatching { repository.auditRefund(refund.id, approve) }
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            busyId = null,
+                            message = if (approve) "已通过退票并退款" else "已驳回退票申请"
+                        )
+                    }
+                    load(reset = true)
+                }
+                .onFailure { throwable ->
+                    _state.update { it.copy(busyId = null, message = throwable.message ?: "审核失败") }
+                }
+        }
+    }
+
+    fun consumeMessage() {
+        _state.update { it.copy(message = null) }
+    }
+}
+
+// ---------------- 排片查询 ----------------
+
+data class AdminScheduleState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val schedules: List<AdminSchedule> = emptyList(),
+    val total: Long = 0,
+    val pageNum: Long = 1,
+    val pageSize: Long = 10,
+    /** 0-全部 1-今天 2-明天 */
+    val dateFilter: Int = 1,
+    /** 1-售票中 2-停售；null 表示全部 */
+    val saleStatus: Int? = null,
+    val message: String? = null
+)
+
+class AdminSchedulesViewModel(private val repository: AdminRepository) : ViewModel() {
+
+    private val _state = MutableStateFlow(AdminScheduleState())
+    val state: StateFlow<AdminScheduleState> = _state.asStateFlow()
+
+    fun load(reset: Boolean = true) {
+        val page = if (reset) 1 else _state.value.pageNum + 1
+        val (dateFrom, dateTo) = dateRange(_state.value.dateFilter)
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            runCatching {
+                repository.schedules(
+                    queryMap(
+                        "pageNum" to page,
+                        "pageSize" to _state.value.pageSize,
+                        "dateFrom" to dateFrom,
+                        "dateTo" to dateTo,
+                        "saleStatus" to _state.value.saleStatus
+                    )
+                )
+            }.onSuccess { result ->
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        pageNum = page,
+                        total = result.total,
+                        schedules = if (reset) result.items() else it.schedules + result.items()
+                    )
+                }
+            }.onFailure { throwable ->
+                _state.update { it.copy(loading = false, error = throwable.message ?: "排片加载失败") }
+            }
+        }
+    }
+
+    fun setDateFilter(filter: Int) {
+        if (_state.value.dateFilter == filter) return
+        _state.update { it.copy(dateFilter = filter, schedules = emptyList(), pageNum = 1) }
+        load(reset = true)
+    }
+
+    fun setSaleStatus(status: Int?) {
+        if (_state.value.saleStatus == status) return
+        _state.update { it.copy(saleStatus = status, schedules = emptyList(), pageNum = 1) }
+        load(reset = true)
+    }
+
+    fun consumeMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    private fun dateRange(filter: Int): Pair<String?, String?> {
+        val today = LocalDate.now()
+        return when (filter) {
+            1 -> today.toString() to today.toString()
+            2 -> today.plusDays(1).toString() to today.plusDays(1).toString()
+            else -> null to null
+        }
     }
 }

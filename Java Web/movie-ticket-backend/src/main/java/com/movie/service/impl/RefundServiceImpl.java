@@ -29,6 +29,7 @@ import com.movie.service.SysMessageService;
 import com.movie.service.SystemConfigService;
 import com.movie.vo.RefundRuleMatchVO;
 import com.movie.utils.BusinessNoGenerator;
+import com.movie.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -237,10 +238,17 @@ public class RefundServiceImpl implements RefundService {
 
     @Override
     public PageResult<RefundRecord> pageAllRefunds(PageQuery query, Integer refundStatus) {
+        // 影院管理员仅可查询本影院订单的退票记录（退款单 → 订单号 → 订单 → 场次影院）
+        Long cinemaScope = SecurityUtils.getCinemaId();
         IPage<RefundRecord> page = refundRecordMapper.selectPage(
                 new Page<>(query.getPageNum(), query.getPageSize()),
                 Wrappers.<RefundRecord>lambdaQuery()
                         .eq(refundStatus != null, RefundRecord::getRefundStatus, refundStatus)
+                        .apply(cinemaScope != null,
+                                "order_no IN (SELECT o.order_no FROM orders o"
+                                        + " INNER JOIN schedule sc ON sc.id = o.schedule_id AND sc.deleted = 0"
+                                        + " WHERE o.deleted = 0 AND sc.cinema_id = {0})",
+                                cinemaScope)
                         .orderByDesc(RefundRecord::getCreateTime));
         return PageResult.of(page.getRecords(), page.getTotal(), page.getCurrent(), page.getSize());
     }

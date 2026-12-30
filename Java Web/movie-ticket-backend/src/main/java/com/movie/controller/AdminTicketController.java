@@ -77,6 +77,7 @@ public class AdminTicketController {
     @PostMapping("/expire")
     public Result<Map<String, Object>> expireOverdue() {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         int expired = ticketService.expireOverdueTickets();
         return Result.success(Map.of("expired", expired));
     }

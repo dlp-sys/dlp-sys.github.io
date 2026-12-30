@@ -31,10 +31,15 @@ data class UserInfo(
     val gender: Int? = null,
     val status: Int? = null,
     val roles: List<String>? = null,
+    /** 管理员所属影院 ID；null 表示全域管理员 */
+    val cinemaId: Long? = null,
     val createTime: String? = null
 ) {
     val displayName: String get() = nickname?.takeIf { it.isNotBlank() } ?: username.orEmpty()
     val isAdmin: Boolean get() = roles?.contains("ADMIN") == true
+
+    /** 影院管理员：只能查看本影院数据 */
+    val isCinemaAdmin: Boolean get() = isAdmin && cinemaId != null
 }
 
 data class LoginResult(

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -65,7 +66,8 @@ fun ProfileScreen(
     onMember: () -> Unit,
     onChanges: () -> Unit,
     onEditProfile: () -> Unit,
-    onAdmin: () -> Unit
+    onAdmin: () -> Unit,
+    onAdminVerify: () -> Unit
 ) {
     val loggedIn = AppGraph.session.isLoggedIn
     val user = AppGraph.session.user
@@ -175,10 +177,19 @@ fun ProfileScreen(
             }
             if (user.isAdmin) {
                 item {
-                    SectionTitle("管理员", "管理员账号专属功能")
+                    SectionTitle(
+                        "管理员",
+                        if (user.isCinemaAdmin) "影院管理员 · 仅本影院数据" else "管理员账号专属功能"
+                    )
                 }
                 item {
                     SurfaceCard {
+                        ProfileEntry(
+                            icon = Icons.Filled.QrCodeScanner,
+                            title = "扫码验票",
+                            subtitle = "直接打开相机，核销观众电子票",
+                            onClick = onAdminVerify
+                        )
                         ProfileEntry(
                             icon = Icons.Filled.AdminPanelSettings,
                             title = "管理后台",

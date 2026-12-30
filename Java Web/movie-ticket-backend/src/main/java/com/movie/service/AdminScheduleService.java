@@ -24,6 +24,9 @@ public interface AdminScheduleService {
 
     AdminScheduleVO getImpact(Long id);
 
+    /** 查询场次所属影院 ID（用于影院维度权限校验） */
+    Long getScheduleCinemaId(Long id);
+
     AdminScheduleVO createSchedule(ScheduleSaveDTO dto);
 
     AdminScheduleVO updateSchedule(Long id, ScheduleSaveDTO dto);

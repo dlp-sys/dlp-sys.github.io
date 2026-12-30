@@ -17,6 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -38,10 +41,12 @@ import com.movie.ticket.ui.components.ScreenScaffold
 import com.movie.ticket.ui.components.SelectChip
 import com.movie.ticket.ui.components.StatusChip
 import com.movie.ticket.ui.components.SurfaceCard
+import com.movie.ticket.ui.order.ConfirmDialog
 import com.movie.ticket.ui.theme.CinemaColors
 import com.movie.ticket.util.dateText
 import com.movie.ticket.util.durationText
 import com.movie.ticket.util.movieStatusText
+import java.time.LocalDate
 
 /**
  * 管理员影片管理：影片查询、上下架与热门标记。
@@ -62,6 +67,9 @@ fun AdminMovieScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.load(reset = true) }
+
+    // 下映属破坏性操作，需二次确认
+    var offlineTarget by remember { mutableStateOf<AdminMovie?>(null) }
 
     val tabs = listOf(
         null to "全部",
@@ -123,7 +131,8 @@ fun AdminMovieScreen(
                             movie = movie,
                             busy = state.busyId == movie.id,
                             onStatus = { status -> viewModel.updateStatus(movie, status) },
-                            onHot = { hot -> viewModel.updateHot(movie, hot) }
+                            onHot = { hot -> viewModel.updateHot(movie, hot) },
+                            onRequestOffline = { offlineTarget = movie }
                         )
                     }
                     item {
@@ -136,6 +145,19 @@ fun AdminMovieScreen(
             }
         }
     }
+
+    offlineTarget?.let { movie ->
+        ConfirmDialog(
+            title = "下映影片",
+            text = "确认将《${movie.name}》设为「已下映」吗？已排片场次不会自动停售，需在管理端单独处理。",
+            confirmText = "确认下映",
+            onConfirm = {
+                viewModel.updateStatus(movie, 2)
+                offlineTarget = null
+            },
+            onDismiss = { offlineTarget = null }
+        )
+    }
 }
 
 @Composable
@@ -143,7 +165,8 @@ private fun MovieCard(
     movie: AdminMovie,
     busy: Boolean,
     onStatus: (Int) -> Unit,
-    onHot: (Int) -> Unit
+    onHot: (Int) -> Unit,
+    onRequestOffline: () -> Unit
 ) {
     SurfaceCard {
         Row {
@@ -215,15 +238,45 @@ private fun MovieCard(
                     color = CinemaColors.Price
                 )
             }
-            if (movie.status == 2) {
-                TextButton(onClick = { onStatus(1) }, enabled = !busy) {
-                    Text("重新上架", fontSize = 11.sp, color = CinemaColors.Success)
-                }
-            } else {
-                TextButton(onClick = { onStatus(2) }, enabled = !busy) {
+            when {
+                // 热映中：只能下映
+                movie.status == 1 -> TextButton(onClick = onRequestOffline, enabled = !busy) {
                     Text("下映", fontSize = 11.sp, color = CinemaColors.Danger)
+                }
+
+                // 上映日期已过：后端拒绝上架，避免无效按钮
+                releaseDateExpired(movie.releaseDate) -> Text(
+                    text = "上映日期已过，无法上架",
+                    fontSize = 9.sp,
+                    color = CinemaColors.TextDim
+                )
+
+                else -> {
+                    if (movie.status == 2) {
+                        TextButton(onClick = { onStatus(0) }, enabled = !busy) {
+                            Text("设为待上映", fontSize = 10.sp, color = CinemaColors.Info)
+                        }
+                        TextButton(onClick = { onStatus(1) }, enabled = !busy) {
+                            Text("重新上架", fontSize = 10.sp, color = CinemaColors.Success)
+                        }
+                    } else {
+                        // 待上映：可上架为热映，也可提前撤档
+                        TextButton(onClick = { onStatus(1) }, enabled = !busy) {
+                            Text("上架热映", fontSize = 10.sp, color = CinemaColors.Success)
+                        }
+                        TextButton(onClick = onRequestOffline, enabled = !busy) {
+                            Text("下映", fontSize = 10.sp, color = CinemaColors.Danger)
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/** 上映日期是否已过（后端对已过上映日期的影片拒绝上架） */
+private fun releaseDateExpired(releaseDate: String?): Boolean {
+    val value = releaseDate?.take(10) ?: return false
+    val date = runCatching { LocalDate.parse(value) }.getOrNull() ?: return false
+    return date.isBefore(LocalDate.now())
 }

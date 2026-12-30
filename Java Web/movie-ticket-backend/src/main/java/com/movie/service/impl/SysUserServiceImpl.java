@@ -7,6 +7,7 @@ import com.movie.common.PageResult;
 import com.movie.entity.SysUser;
 import com.movie.enums.ResultCode;
 import com.movie.exception.BusinessException;
+import com.movie.mapper.CinemaMapper;
 import com.movie.mapper.SysUserMapper;
 import com.movie.mapper.SysUserRoleMapper;
 import com.movie.mapper.UserDeleteMapper;
@@ -31,6 +32,7 @@ public class SysUserServiceImpl implements SysUserService {
     private final SysUserMapper userMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final UserDeleteMapper userDeleteMapper;
+    private final CinemaMapper cinemaMapper;
 
     @Override
     public PageResult<UserVO> pageUsers(PageQuery query, String keyword, Integer status) {
@@ -55,6 +57,7 @@ public class SysUserServiceImpl implements SysUserService {
             vo.setAvatar(user.getAvatar());
             vo.setGender(user.getGender());
             vo.setStatus(user.getStatus());
+            vo.setCinemaId(user.getCinemaId());
             vo.setRoles(userRoleMapper.selectRoleCodesByUserId(user.getId()));
             vo.setCreateTime(user.getCreateTime());
             return vo;
@@ -80,6 +83,22 @@ public class SysUserServiceImpl implements SysUserService {
         update.setId(userId);
         update.setStatus(status);
         userMapper.updateById(update);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateCinemaScope(Long userId, Long cinemaId) {
+        SysUser user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "用户不存在");
+        }
+        if (cinemaId != null && cinemaMapper.selectById(cinemaId) == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "指定的影院不存在");
+        }
+        // 使用 UpdateWrapper 显式 set，cinemaId 为 null 时可正常写回 NULL（解除绑定）
+        userMapper.update(null, Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getId, userId)
+                .set(SysUser::getCinemaId, cinemaId));
     }
 
     @Override

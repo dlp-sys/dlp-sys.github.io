@@ -20,6 +20,7 @@ import com.movie.mapper.ScheduleMapper;
 import com.movie.mapper.ScheduleSeatMapper;
 import com.movie.query.PageQuery;
 import com.movie.service.AdminScheduleService;
+import com.movie.utils.SecurityUtils;
 import com.movie.vo.AdminScheduleVO;
 import com.movie.vo.ScheduleOptionsVO;
 import lombok.RequiredArgsConstructor;
@@ -56,8 +57,11 @@ public class AdminScheduleServiceImpl implements AdminScheduleService {
             throw new BusinessException(ResultCode.BAD_REQUEST, "开始日期不能晚于结束日期");
         }
         IPage<AdminScheduleVO> page = new Page<>(query.getPageNum(), query.getPageSize());
+        // 影院管理员强制使用所属影院，覆盖请求参数；全域管理员（null）保持按请求参数查询
+        Long cinemaScope = SecurityUtils.getCinemaId();
+        Long effectiveCinemaId = cinemaScope != null ? cinemaScope : cinemaId;
         List<AdminScheduleVO> rows = scheduleMapper.pageAdminSchedules(
-                page, movieId, cinemaId, hallId, dateFrom, dateTo, status, saleStatus);
+                page, movieId, effectiveCinemaId, hallId, dateFrom, dateTo, status, saleStatus);
         rows.forEach(this::fillEditable);
         return PageResult.of(rows, page.getTotal(), page.getCurrent(), page.getSize());
     }
@@ -65,15 +69,21 @@ public class AdminScheduleServiceImpl implements AdminScheduleService {
     @Override
     public ScheduleOptionsVO getOptions() {
         ScheduleOptionsVO options = new ScheduleOptionsVO();
+        // 影院管理员的下拉只包含自己影院及其影厅；全域管理员（null）返回全部
+        Long cinemaScope = SecurityUtils.getCinemaId();
         options.setMovies(movieMapper.selectList(Wrappers.<Movie>lambdaQuery()
                 .eq(Movie::getStatus, 1)
                 .orderByDesc(Movie::getHot)
                 .orderByAsc(Movie::getId)));
-        options.setCinemas(cinemaMapper.selectList(Wrappers.<Cinema>lambdaQuery()
-                .eq(Cinema::getStatus, 1)
-                .orderByAsc(Cinema::getId)));
+        options.setCinemas(cinemaScope == null
+                ? cinemaMapper.selectList(Wrappers.<Cinema>lambdaQuery()
+                        .eq(Cinema::getStatus, 1)
+                        .orderByAsc(Cinema::getId))
+                : cinemaMapper.selectList(Wrappers.<Cinema>lambdaQuery()
+                        .eq(Cinema::getId, cinemaScope)));
         options.setHalls(hallMapper.selectList(Wrappers.<Hall>lambdaQuery()
                 .eq(Hall::getStatus, 1)
+                .eq(cinemaScope != null, Hall::getCinemaId, cinemaScope)
                 .orderByAsc(Hall::getCinemaId)
                 .orderByAsc(Hall::getId)));
         return options;
@@ -92,6 +102,15 @@ public class AdminScheduleServiceImpl implements AdminScheduleService {
         }
         fillEditable(vo);
         return vo;
+    }
+
+    @Override
+    public Long getScheduleCinemaId(Long id) {
+        Schedule schedule = scheduleMapper.selectById(id);
+        if (schedule == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "场次不存在");
+        }
+        return schedule.getCinemaId();
     }
 
     @Override

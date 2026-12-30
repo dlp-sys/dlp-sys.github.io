@@ -42,7 +42,18 @@ public class AdminUserController {
     @PutMapping("/{id}/status")
     public Result<Object> updateStatus(@PathVariable Long id, @RequestParam Integer status) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         sysUserService.updateStatus(id, status);
+        return Result.success();
+    }
+
+    @Operation(summary = "绑定/解绑管理员所属影院（cinemaId 为空表示解除绑定，仅全域管理员可操作）")
+    @PutMapping("/{id}/cinema")
+    public Result<Object> updateCinemaScope(@PathVariable Long id,
+                                           @RequestParam(required = false) Long cinemaId) {
+        SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
+        sysUserService.updateCinemaScope(id, cinemaId);
         return Result.success();
     }
 
@@ -50,6 +61,7 @@ public class AdminUserController {
     @DeleteMapping("/{id}")
     public Result<Object> deleteUser(@PathVariable Long id) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         sysUserService.deleteUser(id);
         return Result.success();
     }

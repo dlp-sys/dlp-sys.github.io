@@ -65,6 +65,7 @@ public class AdminMovieController {
     @PostMapping("/categories")
     public Result<MovieCategory> createCategory(@Valid @RequestBody MovieCategorySaveDTO dto) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.createCategory(dto));
     }
 
@@ -73,6 +74,7 @@ public class AdminMovieController {
     public Result<MovieCategory> updateCategory(@PathVariable Long id,
                                                 @Valid @RequestBody MovieCategorySaveDTO dto) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.updateCategory(id, dto));
     }
 
@@ -80,6 +82,7 @@ public class AdminMovieController {
     @DeleteMapping("/categories/{id}")
     public Result<Object> deleteCategory(@PathVariable Long id) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         adminMovieService.deleteCategory(id);
         return Result.success();
     }
@@ -88,6 +91,7 @@ public class AdminMovieController {
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Result<Map<String, String>> uploadPoster(@RequestParam("file") MultipartFile file) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(Map.of("url", adminMovieService.uploadPoster(file)));
     }
 
@@ -95,6 +99,7 @@ public class AdminMovieController {
     @PostMapping("/close-expired")
     public Result<Map<String, Object>> closeExpiredMovies() {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(Map.of("closedCount", adminMovieService.closeExpiredMovies()));
     }
 
@@ -102,6 +107,7 @@ public class AdminMovieController {
     @DeleteMapping("/expired")
     public Result<Map<String, Object>> deleteExpiredMovies() {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.deleteExpiredMovies());
     }
 
@@ -109,6 +115,7 @@ public class AdminMovieController {
     @PostMapping("/expired/unbind")
     public Result<Map<String, Object>> unbindExpiredMovies() {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.unbindExpiredMovies());
     }
 
@@ -116,6 +123,7 @@ public class AdminMovieController {
     @PostMapping("/{id}/unbind")
     public Result<Map<String, Object>> unbindMovie(@PathVariable Long id) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.unbindMovie(id));
     }
 
@@ -130,6 +138,7 @@ public class AdminMovieController {
     @PostMapping
     public Result<AdminMovieVO> createMovie(@Valid @RequestBody MovieSaveDTO dto) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.createMovie(dto));
     }
 
@@ -137,6 +146,7 @@ public class AdminMovieController {
     @PutMapping("/{id}")
     public Result<AdminMovieVO> updateMovie(@PathVariable Long id, @Valid @RequestBody MovieSaveDTO dto) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.updateMovie(id, dto));
     }
 
@@ -144,6 +154,7 @@ public class AdminMovieController {
     @PatchMapping("/{id}/status")
     public Result<AdminMovieVO> updateStatus(@PathVariable Long id, @RequestParam Integer status) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.updateStatus(id, status));
     }
 
@@ -151,6 +162,7 @@ public class AdminMovieController {
     @PatchMapping("/{id}/hot")
     public Result<AdminMovieVO> updateHot(@PathVariable Long id, @RequestParam Integer hot) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(adminMovieService.updateHot(id, hot));
     }
 
@@ -158,6 +170,7 @@ public class AdminMovieController {
     @DeleteMapping("/{id}")
     public Result<Object> deleteMovie(@PathVariable Long id) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         adminMovieService.deleteMovie(id);
         return Result.success();
     }

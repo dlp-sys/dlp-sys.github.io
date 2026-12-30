@@ -29,4 +29,7 @@ public class SysUser extends BaseEntity {
 
     /** 账号状态：0-禁用，1-正常 */
     private Integer status;
+
+    /** 管理员所属影院 ID；NULL 表示全域管理员 */
+    private Long cinemaId;
 }

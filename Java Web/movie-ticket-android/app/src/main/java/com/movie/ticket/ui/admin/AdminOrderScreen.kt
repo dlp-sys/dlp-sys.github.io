@@ -49,7 +49,8 @@ import com.movie.ticket.util.money
 @Composable
 fun AdminOrderScreen(
     onBack: () -> Unit,
-    onLogin: () -> Unit
+    onLogin: () -> Unit,
+    onOpenTickets: (String) -> Unit
 ) {
     if (!adminAccess()) {
         AdminDenied(title = "订单管理", onBack = onBack, onLogin = onLogin)
@@ -77,8 +78,11 @@ fun AdminOrderScreen(
         subtitle = "共 ${state.total} 笔订单",
         onBack = onBack,
         actions = {
-            TextButton(onClick = viewModel::previewCleanup, enabled = !state.busy) {
-                Text("清理过期", fontSize = 12.sp, color = CinemaColors.Warning)
+            // 过期订单清理为全局运维操作，仅全域管理员可见
+            if (AppGraph.session.user?.cinemaId == null) {
+                TextButton(onClick = viewModel::previewCleanup, enabled = !state.busy) {
+                    Text("清理过期", fontSize = 12.sp, color = CinemaColors.Warning)
+                }
             }
             TextButton(onClick = { viewModel.load(reset = true) }) {
                 Text("刷新", fontSize = 12.sp, color = CinemaColors.Info)
@@ -115,7 +119,12 @@ fun AdminOrderScreen(
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(state.orders) { order -> AdminOrderCard(order) }
+                    items(state.orders) { order ->
+                        AdminOrderCard(
+                            order = order,
+                            onOpenTickets = { order.orderNo?.let(onOpenTickets) }
+                        )
+                    }
                     item {
                         AdminLoadMore(
                             visible = state.orders.size < state.total,
@@ -158,8 +167,8 @@ fun AdminOrderScreen(
 }
 
 @Composable
-private fun AdminOrderCard(order: Order) {
-    SurfaceCard {
+private fun AdminOrderCard(order: Order, onOpenTickets: () -> Unit) {
+    SurfaceCard(onClick = onOpenTickets) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = order.orderNo ?: "订单",
@@ -207,7 +216,7 @@ private fun AdminOrderCard(order: Order) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "用户 ${order.userId ?: "-"}",
+                text = "用户 ${order.userId ?: "-"} · 点击查看电子票 ›",
                 fontSize = 9.sp,
                 color = CinemaColors.TextDim
             )

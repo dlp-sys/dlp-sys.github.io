@@ -5,7 +5,9 @@ import com.movie.common.Result;
 import com.movie.common.UserContext;
 import com.movie.common.UserPrincipal;
 import com.movie.config.JwtProperties;
+import com.movie.entity.SysUser;
 import com.movie.enums.ResultCode;
+import com.movie.mapper.SysUserMapper;
 import com.movie.utils.JwtUtils;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,6 +59,7 @@ public class JwtInterceptor implements HandlerInterceptor {
     private final JwtUtils jwtUtils;
     private final JwtProperties jwtProperties;
     private final ObjectMapper objectMapper;
+    private final SysUserMapper sysUserMapper;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
@@ -79,11 +82,7 @@ public class JwtInterceptor implements HandlerInterceptor {
         if ("GET".equalsIgnoreCase(request.getMethod()) && isWhiteListed(GET_WHITE_LIST, path)) {
             String token = jwtUtils.resolveToken(request.getHeader(jwtProperties.getHeader()));
             if (token != null && jwtUtils.isTokenValid(token)) {
-                Claims claims = jwtUtils.parseClaims(token);
-                UserContext.set(new UserPrincipal(
-                        jwtUtils.getUserId(claims),
-                        jwtUtils.getUsername(claims),
-                        jwtUtils.getRoles(claims)));
+                UserContext.set(buildPrincipal(jwtUtils.parseClaims(token)));
             }
             return true;
         }
@@ -94,12 +93,7 @@ public class JwtInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        Claims claims = jwtUtils.parseClaims(token);
-        UserPrincipal principal = new UserPrincipal(
-                jwtUtils.getUserId(claims),
-                jwtUtils.getUsername(claims),
-                jwtUtils.getRoles(claims)
-        );
+        UserPrincipal principal = buildPrincipal(jwtUtils.parseClaims(token));
 
         if (path.startsWith("/api/admin/") && !principal.isAdmin()) {
             writeError(response, ResultCode.FORBIDDEN);
@@ -114,6 +108,23 @@ public class JwtInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
                                 Object handler, Exception ex) {
         UserContext.clear();
+    }
+
+    /**
+     * 管理员影院归属以数据库实时值为准：绑定/解绑影院后旧令牌立即生效，
+     * 避免持有旧 JWT 的影院管理员以全域身份核销其他影院的电子票。
+     */
+    private UserPrincipal buildPrincipal(Claims claims) {
+        Long userId = jwtUtils.getUserId(claims);
+        List<String> roles = jwtUtils.getRoles(claims);
+        Long cinemaId = jwtUtils.getCinemaId(claims);
+        if (roles != null && roles.contains("ADMIN") && userId != null) {
+            SysUser dbUser = sysUserMapper.selectById(userId);
+            if (dbUser != null) {
+                cinemaId = dbUser.getCinemaId();
+            }
+        }
+        return new UserPrincipal(userId, jwtUtils.getUsername(claims), roles, cinemaId);
     }
 
     private boolean isWhiteListed(List<String> patterns, String path) {

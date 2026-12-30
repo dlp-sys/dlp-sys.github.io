@@ -65,6 +65,10 @@
         <if test="scheduleId != null">
             AND t.schedule_id = #{scheduleId}
         </if>
+        <!-- 管理员影院维度隔离：仅查看本影院场次的电子票 -->
+        <if test="cinemaId != null">
+            AND sc.cinema_id = #{cinemaId}
+        </if>
         <if test="date != null">
             AND sc.start_time &gt;= #{date}
             AND sc.start_time &lt; DATE_ADD(#{date}, INTERVAL 1 DAY)
@@ -108,11 +112,16 @@
         LIMIT 1
     </select>
 
+    <!-- 按票状态统计；cinemaId 非空时仅统计该影院场次的电子票 -->
     <select id="countByStatus" resultType="java.util.Map">
-        SELECT ticket_status AS status, COUNT(1) AS total
-        FROM ticket
-        WHERE deleted = 0
-        GROUP BY ticket_status
+        SELECT t.ticket_status AS status, COUNT(1) AS total
+        FROM ticket t
+        INNER JOIN schedule sc ON sc.id = t.schedule_id AND sc.deleted = 0
+        WHERE t.deleted = 0
+        <if test="cinemaId != null">
+            AND sc.cinema_id = #{cinemaId}
+        </if>
+        GROUP BY t.ticket_status
     </select>
 
     <!-- 批量自动过期：当前日期时间超出核验截止时间且仍未核验的有效票 -->
@@ -132,11 +141,15 @@
         WHERE id = #{id} AND deleted = 0 AND ticket_status = 1
     </update>
 
-    <!-- CAS 核验成功：同时写入检票时间，重复核验不会二次覆盖 -->
+    <!-- CAS 核验成功：影院管理员仅可核销本影院场次，重复核验不会二次覆盖 -->
     <update id="verifyTicket">
-        UPDATE ticket
-        SET ticket_status = 2, check_time = #{now}, update_time = NOW()
-        WHERE id = #{id} AND deleted = 0 AND ticket_status = 1
+        UPDATE ticket t
+        INNER JOIN schedule sc ON sc.id = t.schedule_id AND sc.deleted = 0
+        SET t.ticket_status = 2, t.check_time = #{now}, t.update_time = NOW()
+        WHERE t.id = #{id} AND t.deleted = 0 AND t.ticket_status = 1
+          <if test="cinemaId != null">
+              AND sc.cinema_id = #{cinemaId}
+          </if>
     </update>
 
 </mapper>

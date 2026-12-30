@@ -4,6 +4,10 @@ export function getAdminUsers(params) {
   return request.get('/admin/users', { params })
 }
 
+export function updateUserCinemaScope(id, cinemaId) {
+  return request.put(`/admin/users/${id}/cinema`, null, { params: { cinemaId } })
+}
+
 export function updateUserStatus(id, status) {
   return request.put(`/admin/users/${id}/status`, null, { params: { status } })
 }

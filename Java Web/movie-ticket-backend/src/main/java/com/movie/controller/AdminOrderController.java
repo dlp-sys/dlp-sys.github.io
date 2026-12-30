@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -40,10 +41,18 @@ public class AdminOrderController {
         return Result.success(orderService.pageAllOrders(query, orderStatus, expiredOnly));
     }
 
+    @Operation(summary = "查询订单详情（含支付记录、电子票与退款明细）")
+    @GetMapping("/{orderNo}")
+    public Result<OrderVO> getOrderDetail(@PathVariable String orderNo) {
+        SecurityUtils.requireAdmin();
+        return Result.success(orderService.getAdminOrderDetail(orderNo));
+    }
+
     @Operation(summary = "预览可清理的过期订单")
     @GetMapping("/expired/preview")
     public Result<Map<String, Object>> previewExpiredOrders() {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(orderService.previewExpiredOrders());
     }
 
@@ -51,6 +60,7 @@ public class AdminOrderController {
     @DeleteMapping("/expired")
     public Result<Map<String, Object>> cleanupExpiredOrders() {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(orderService.cleanupExpiredOrders());
     }
 

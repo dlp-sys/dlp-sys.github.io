@@ -173,3 +173,10 @@
 - 状态：正文约 1320 中文字；hexo generate 通过；commit e49617b；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
 - 注意：工作区仍有大量 Java Web 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
 
+## 2026-12-30
+- 文章：`blog-src/source/_posts/crazy-desk-drawer-archaeology-2026-12-30.md`
+- 标题：谁懂啊！！！年末清抽屉我直接挖出三年前的考古现场！！！这堆开发板比我的人生还难复位！！！
+- 题材：年末工位抽屉大扫除 / 出土吃灰开发板、身份不明的十一根线与「待调试」便利贴（结合 GPIO 复用、SPI CPOL/CPHA、EEPROM/Flash、看门狗喂狗、NRST 复位、中断挂起位等嵌入式梗；与已有全部题材均不重复）
+- 状态：正文约 1400 中文字；hexo generate 通过；commit a874907；push 直连成功（无需代理）；Deploy to GitHub Pages 工作流 completed / success（head_sha 匹配）；文章 URL HTTP 200
+- 注意：工作区仍有大量 Java Web 无关改动，依旧只暂存并提交新文章，未执行 `git add .`。
+

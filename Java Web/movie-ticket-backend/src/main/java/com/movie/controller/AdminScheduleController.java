@@ -79,6 +79,8 @@ public class AdminScheduleController {
     @PostMapping
     public Result<AdminScheduleVO> createSchedule(@Valid @RequestBody ScheduleSaveDTO dto) {
         SecurityUtils.requireAdmin();
+        // 影院管理员只能给本影院排片
+        SecurityUtils.requireCinema(dto.getCinemaId());
         return Result.success(adminScheduleService.createSchedule(dto));
     }
 
@@ -86,6 +88,9 @@ public class AdminScheduleController {
     @PutMapping("/{id}")
     public Result<AdminScheduleVO> updateSchedule(@PathVariable Long id, @Valid @RequestBody ScheduleSaveDTO dto) {
         SecurityUtils.requireAdmin();
+        // 原场次与目标影院都必须属于当前管理员影院
+        SecurityUtils.requireCinema(adminScheduleService.getScheduleCinemaId(id));
+        SecurityUtils.requireCinema(dto.getCinemaId());
         return Result.success(adminScheduleService.updateSchedule(id, dto));
     }
 
@@ -93,6 +98,7 @@ public class AdminScheduleController {
     @PatchMapping("/{id}/status")
     public Result<AdminScheduleVO> updateStatus(@PathVariable Long id, @Valid @RequestBody ScheduleStatusDTO dto) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireCinema(adminScheduleService.getScheduleCinemaId(id));
         return Result.success(adminScheduleService.updateStatus(id, dto));
     }
 
@@ -100,6 +106,7 @@ public class AdminScheduleController {
     @DeleteMapping("/{id}")
     public Result<Object> deleteSchedule(@PathVariable Long id) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireCinema(adminScheduleService.getScheduleCinemaId(id));
         adminScheduleService.deleteSchedule(id);
         return Result.success();
     }

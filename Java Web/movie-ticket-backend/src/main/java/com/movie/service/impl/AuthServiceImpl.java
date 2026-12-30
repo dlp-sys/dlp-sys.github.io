@@ -64,7 +64,7 @@ public class AuthServiceImpl implements AuthService {
         loginGuard.clear(dto.getUsername(), clientIp);
 
         List<String> roles = userRoleMapper.selectRoleCodesByUserId(user.getId());
-        String token = jwtUtils.generateToken(user.getId(), user.getUsername(), roles);
+        String token = jwtUtils.generateToken(user.getId(), user.getUsername(), roles, user.getCinemaId());
         LoginVO vo = new LoginVO();
         vo.setToken(token);
         vo.setExpiresIn(jwtProperties.getExpirationSeconds());
@@ -194,6 +194,7 @@ public class AuthServiceImpl implements AuthService {
         vo.setAvatar(user.getAvatar());
         vo.setGender(user.getGender());
         vo.setStatus(user.getStatus());
+        vo.setCinemaId(user.getCinemaId());
         vo.setRoles(roles);
         vo.setCreateTime(user.getCreateTime());
         return vo;

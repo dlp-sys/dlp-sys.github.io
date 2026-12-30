@@ -16,6 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +39,7 @@ import com.movie.ticket.ui.components.ScreenScaffold
 import com.movie.ticket.ui.components.SelectChip
 import com.movie.ticket.ui.components.StatusChip
 import com.movie.ticket.ui.components.SurfaceCard
+import com.movie.ticket.ui.order.ConfirmDialog
 import com.movie.ticket.ui.theme.CinemaColors
 import com.movie.ticket.util.dateTimeText
 import com.movie.ticket.util.maskPhone
@@ -59,6 +63,10 @@ fun AdminUserScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.load(reset = true) }
+
+    // 禁用账号需二次确认，避免误触
+    var disableTarget by remember { mutableStateOf<UserInfo?>(null) }
+    val selfId = AppGraph.session.user?.id
 
     val tabs = listOf(
         null to "全部",
@@ -118,7 +126,14 @@ fun AdminUserScreen(
                         UserCard(
                             user = user,
                             busy = state.busyId == user.id,
-                            onStatus = { status -> viewModel.updateStatus(user, status) }
+                            isSelf = user.id == selfId,
+                            onStatus = { status ->
+                                if (status == 0) {
+                                    disableTarget = user
+                                } else {
+                                    viewModel.updateStatus(user, 1)
+                                }
+                            }
                         )
                     }
                     item {
@@ -131,10 +146,23 @@ fun AdminUserScreen(
             }
         }
     }
+
+    disableTarget?.let { user ->
+        ConfirmDialog(
+            title = "禁用账号",
+            text = "禁用后「${user.displayName}」将立即无法登录，可随时重新启用。确认禁用吗？",
+            confirmText = "确认禁用",
+            onConfirm = {
+                viewModel.updateStatus(user, 0)
+                disableTarget = null
+            },
+            onDismiss = { disableTarget = null }
+        )
+    }
 }
 
 @Composable
-private fun UserCard(user: UserInfo, busy: Boolean, onStatus: (Int) -> Unit) {
+private fun UserCard(user: UserInfo, busy: Boolean, isSelf: Boolean, onStatus: (Int) -> Unit) {
     SurfaceCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -148,6 +176,11 @@ private fun UserCard(user: UserInfo, busy: Boolean, onStatus: (Int) -> Unit) {
             )
             if (user.isAdmin) {
                 StatusChip("管理员", CinemaColors.Primary)
+                Spacer(Modifier.width(6.dp))
+                StatusChip(
+                    text = if (user.cinemaId == null) "全域" else "影院 #${user.cinemaId}",
+                    color = if (user.cinemaId == null) CinemaColors.Info else CinemaColors.TextMuted
+                )
                 Spacer(Modifier.width(6.dp))
             }
             StatusChip(
@@ -179,14 +212,13 @@ private fun UserCard(user: UserInfo, busy: Boolean, onStatus: (Int) -> Unit) {
                 color = CinemaColors.TextDim,
                 modifier = Modifier.weight(1f)
             )
-            if (user.isAdmin) {
-                Text("管理员账号请在管理端维护", fontSize = 9.sp, color = CinemaColors.TextDim)
-            } else if (user.status == 1) {
-                TextButton(onClick = { onStatus(0) }, enabled = !busy) {
+            when {
+                isSelf -> Text("当前登录账号", fontSize = 9.sp, color = CinemaColors.TextDim)
+                user.status == 1 -> TextButton(onClick = { onStatus(0) }, enabled = !busy) {
                     Text("禁用", fontSize = 11.sp, color = CinemaColors.Danger)
                 }
-            } else {
-                TextButton(onClick = { onStatus(1) }, enabled = !busy) {
+
+                else -> TextButton(onClick = { onStatus(1) }, enabled = !busy) {
                     Text("启用", fontSize = 11.sp, color = CinemaColors.Success)
                 }
             }

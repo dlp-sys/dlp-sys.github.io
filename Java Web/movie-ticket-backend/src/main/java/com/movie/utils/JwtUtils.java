@@ -2,6 +2,7 @@ package com.movie.utils;
 
 import com.movie.config.JwtProperties;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -27,19 +28,24 @@ public class JwtUtils {
     }
 
     /**
-     * 生成访问令牌，subject 存用户 ID，claims 中携带用户名与角色列表
+     * 生成访问令牌，subject 存用户 ID，claims 中携带用户名、角色列表与管理员影院 ID
+     * cinemaId 为 null（全域管理员）时不写入该 claim
      */
-    public String generateToken(Long userId, String username, List<String> roles) {
+    public String generateToken(Long userId, String username, List<String> roles, Long cinemaId) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + properties.getExpirationSeconds() * 1000);
-        return Jwts.builder()
+        JwtBuilder builder = Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("username", username)
                 .claim("roles", roles)
                 .issuedAt(now)
                 .expiration(expiry)
-                .signWith(secretKey)
-                .compact();
+                .signWith(secretKey);
+        // 全域管理员（未绑定影院）不写入 cinemaId claim
+        if (cinemaId != null) {
+            builder.claim("cinemaId", cinemaId);
+        }
+        return builder.compact();
     }
 
     /**
@@ -77,6 +83,21 @@ public class JwtUtils {
             return list.stream().map(String::valueOf).toList();
         }
         return List.of();
+    }
+
+    /**
+     * 解析管理员影院 ID：老令牌或无绑定管理员不含该 claim，返回 null（全域管理员）
+     */
+    public Long getCinemaId(Claims claims) {
+        Object value = claims.get("cinemaId");
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() ? null : Long.valueOf(text);
     }
 
     /**

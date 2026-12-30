@@ -129,6 +129,21 @@ fun scheduleStatusText(status: Int?): String = when (status) {
     else -> "未知"
 }
 
+/** 退票申请状态：0-待审核 1-已退款 2-已驳回 */
+fun refundStatusText(status: Int?): String = when (status) {
+    0 -> "待审核"
+    1 -> "已退款"
+    2 -> "已驳回"
+    else -> "未知"
+}
+
+/** 场次售票状态：1-售票中 2-停售 */
+fun saleStatusText(status: Int?): String = when (status) {
+    1 -> "售票中"
+    2 -> "已停售"
+    else -> "-"
+}
+
 /** 场次是否已结束（缺 endTime 时按 startTime 兜底） */
 fun isScheduleEnded(endTime: String?, startTime: String?): Boolean {
     val end = parseDateTime(endTime) ?: parseDateTime(startTime) ?: return false

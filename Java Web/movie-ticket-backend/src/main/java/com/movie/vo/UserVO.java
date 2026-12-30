@@ -20,6 +20,8 @@ public class UserVO implements Serializable {
     private String avatar;
     private Integer gender;
     private Integer status;
+    /** 管理员所属影院 ID；NULL 表示全域管理员 */
+    private Long cinemaId;
     private List<String> roles;
     private LocalDateTime createTime;
 }

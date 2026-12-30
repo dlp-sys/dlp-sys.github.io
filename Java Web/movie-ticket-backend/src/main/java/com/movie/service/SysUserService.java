@@ -13,5 +13,8 @@ public interface SysUserService {
 
     void updateStatus(Long userId, Integer status);
 
+    /** 绑定管理员所属影院；cinemaId 为 null 表示解除绑定（恢复全域管理员） */
+    void updateCinemaScope(Long userId, Long cinemaId);
+
     void deleteUser(Long userId);
 }

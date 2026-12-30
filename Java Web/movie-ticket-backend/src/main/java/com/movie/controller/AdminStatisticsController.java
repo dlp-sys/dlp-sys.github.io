@@ -36,6 +36,7 @@ public class AdminStatisticsController {
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         return Result.success(systemOpsService.getStatistics(startDate, endDate));
     }
 
@@ -46,6 +47,7 @@ public class AdminStatisticsController {
                           @RequestParam(required = false) String endDate,
                           HttpServletResponse response) throws IOException {
         SecurityUtils.requireAdmin();
+        SecurityUtils.requireGlobalAdmin();
         String csv = systemOpsService.buildExportCsv(type, startDate, endDate);
         String filename = URLEncoder.encode("统计报表_" + type, StandardCharsets.UTF_8);
         response.setContentType(MediaType.parseMediaType("text/csv;charset=UTF-8").toString());
