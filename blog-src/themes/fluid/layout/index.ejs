@@ -1,66 +1,286 @@
 <%
-if (theme.index.slogan.enable) {
-  page.subtitle = theme.index.slogan.text || config.subtitle || ''
+// 全部统计与内容均来自站点真实文章与关于页，不编造项目数据
+var sortedPosts = site.posts.sort('-date');
+var allPosts = [];
+sortedPosts.each(function (p) { allPosts.push(p); });
+
+var postCount = allPosts.length;
+var categoryCount = site.categories.length;
+var totalChars = 0;
+allPosts.forEach(function (p) {
+  totalChars += strip_html(p.content || '').replace(/\s/g, '').length;
+});
+var firstDate = allPosts.length ? allPosts[allPosts.length - 1].date : new Date();
+var uptimeDays = Math.max(1, Math.floor((Date.now() - new Date(firstDate).getTime()) / 86400000) + 1);
+
+function hudPad(n, len) {
+  var s = String(n);
+  while (s.length < len) s = '0' + s;
+  return s;
 }
-page.banner_img = theme.index.banner_img
-page.banner_img_height = theme.index.banner_img_height
-page.banner_mask_alpha = theme.index.banner_mask_alpha
+function hudChars(post) {
+  return strip_html(post.content || '').replace(/\s/g, '').length;
+}
+function hudMinutes(post) {
+  return Math.max(1, Math.ceil(hudChars(post) / 300));
+}
+function hudExcerpt(post, max) {
+  var raw = String(post.description || post.excerpt || post.content || '')
+    .replace(/<\/(h[1-6]|p|li|div|blockquote)>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, ' ');
+  var text = strip_html(raw).replace(/\s+/g, ' ').trim();
+  return text.length > max ? text.substring(0, max) + '…' : text;
+}
+function hudCategory(post) {
+  if (!post.categories || !post.categories.length) return '未分类';
+  var names = [];
+  post.categories.each(function (c) { names.push(c.name); });
+  return names.length ? names.join(' / ') : '未分类';
+}
+function hudShortTitle(title, max) {
+  return title.length > max ? title.substring(0, max) + '…' : title;
+}
+
+var featured = allPosts.slice(0, 3);
+var latestPost = allPosts[0];
+var perPage = page.per_page || config.per_page || 10;
+var pageNo = page.current || 1;
 %>
 
-<h1 style="display: none"><%= config.title %></h1>
-<% page.posts.each(function (post) { %>
-  <div class="row mx-auto index-card">
-    <% var post_url = url_for(post.path), index_img = post.index_img || theme.post.default_index_img %>
-    <% if (index_img) { %>
-      <div class="col-12 col-md-4 m-auto index-img">
-        <a href="<%= post_url %>" target="<%- theme.index.post_url_target %>">
-          <img src="<%= url_for(index_img) %>" alt="<%= post.title %>">
-        </a>
-      </div>
-    <% } %>
-    <article class="col-12 col-md-<%= index_img ? '8' : '12' %> mx-auto index-info">
-      <h2 class="index-header">
-        <% if (theme.index.post_sticky && theme.index.post_sticky.enable && post.sticky > 0) { %>
-          <i class="index-pin <%= theme.index.post_sticky && theme.index.post_sticky.icon %>" title="Pin on top"></i>
-        <% } %>
-        <a href="<%= post_url %>" target="<%- theme.index.post_url_target %>">
-          <%= post.title %>
-        </a>
-      </h2>
+<div class="hud-console">
 
-      <% var excerpt = post.description || post.excerpt || (theme.index.auto_excerpt.enable && !post.encrypt && post.content) %>
-      <a class="index-excerpt <%= index_img ? '' : 'index-excerpt__noimg' %>" href="<%= post_url %>" target="<%- theme.index.post_url_target %>">
-        <div>
-          <%- strip_html(excerpt).substring(0, 200).trim().replace(/\n/g, ' ') %>
+  <!-- 02 / Hero -->
+  <section class="hud-hero hud-panel" aria-label="个人简介">
+    <div class="hud-panel-corner hud-panel-corner--tl"></div>
+    <div class="hud-panel-corner hud-panel-corner--br"></div>
+    <div class="hud-hero-meta">
+      <span class="hud-mono hud-tag">SYS / PERSONAL-CONSOLE</span>
+      <span class="hud-mono hud-status hud-status--online"><i class="hud-dot"></i>ONLINE</span>
+    </div>
+    <div class="hud-hero-main">
+      <div class="hud-hero-identity">
+        <h1 class="hud-hero-name"><%= config.author %></h1>
+        <p class="hud-hero-role">嵌入式软件工程师</p>
+        <p class="hud-hero-bio"><%= theme.index.slogan.text || config.subtitle %></p>
+      </div>
+      <div class="hud-hero-badge">
+        <span class="hud-mono hud-badge-key">CURRENT STATE</span>
+        <span class="hud-badge-value">在职 · 考虑新的机会</span>
+        <span class="hud-mono hud-badge-sub">深圳 / 嵌入式 MCU 固件</span>
+      </div>
+    </div>
+    <div class="hud-hero-foot hud-mono">
+      <span>NODE: PENGFEI-EMBEDDED</span>
+      <span>LOC: SHENZHEN, CN</span>
+      <span>TZ: UTC+08:00</span>
+    </div>
+  </section>
+
+  <!-- 03 / 实时状态面板 -->
+  <section class="hud-section" id="hud-status">
+    <div class="hud-section-head">
+      <span class="hud-mono hud-section-index">03 /</span>
+      <h2 class="hud-section-title">实时状态面板</h2>
+      <span class="hud-mono hud-section-code">SYS.STATUS</span>
+    </div>
+    <div class="hud-status-grid">
+      <div class="hud-panel hud-status-cell">
+        <div class="hud-cell-head">
+          <span class="hud-mono hud-cell-label">LOCAL TIME</span>
+          <span class="hud-mono hud-cell-state">LIVE</span>
         </div>
-      </a>
-
-      <div class="index-btm post-metas">
-        <% if (theme.index.post_meta.date) { %>
-          <div class="post-meta mr-3">
-            <i class="iconfont icon-date"></i>
-            <time datetime="<%= full_date(post.date, 'YYYY-MM-DD HH:mm') %>" pubdate>
-              <%- date(post.date, config.date_format) %>
-            </time>
+        <div class="hud-mono hud-clock" id="hud-clock-time">--:--:--</div>
+        <div class="hud-mono hud-cell-sub" id="hud-clock-date">----</div>
+      </div>
+      <div class="hud-panel hud-status-cell">
+        <div class="hud-cell-head">
+          <span class="hud-mono hud-cell-label">CURRENT PROJECT</span>
+          <span class="hud-mono hud-cell-state">ACTIVE</span>
+        </div>
+        <div class="hud-cell-main">个人博客 · 控制台改版</div>
+        <div class="hud-mono hud-cell-sub">HEXO / FLUID / HUD</div>
+      </div>
+      <div class="hud-panel hud-status-cell">
+        <div class="hud-cell-head">
+          <span class="hud-mono hud-cell-label">LEARNING / EXPLORING</span>
+          <span class="hud-mono hud-cell-state">WIP</span>
+        </div>
+        <div class="hud-cell-main">RT-Thread / RV1126 Linux 上云</div>
+        <div class="hud-mono hud-cell-sub">FROM ABOUT PAGE</div>
+      </div>
+      <div class="hud-panel hud-status-cell">
+        <div class="hud-cell-head">
+          <span class="hud-mono hud-cell-label">LAST UPDATE</span>
+          <span class="hud-mono hud-cell-state">SYNCED</span>
+        </div>
+        <% if (latestPost) { %>
+          <div class="hud-cell-main">
+            <a href="<%= url_for(latestPost.path) %>"><%= hudShortTitle(latestPost.title, 22) %></a>
           </div>
-        <% } %>
-        <% if (theme.index.post_meta.category && post.categories.length > 0) { %>
-          <div class="post-meta mr-3 d-flex align-items-center">
-            <i class="iconfont icon-category"></i>
-            <%- partial('_partials/category-chains', { categories: post.categories, limit: 1 }) %>
-          </div>
-        <% } %>
-        <% if (theme.index.post_meta.tag && post.tags.length > 0) { %>
-          <div class="post-meta">
-            <i class="iconfont icon-tags"></i>
-            <% post.tags.each(function(tag){ %>
-              <a href="<%= url_for(tag.path) %>">#<%- tag.name %></a>
-            <% }) %>
-          </div>
+          <div class="hud-mono hud-cell-sub"><%= date(latestPost.date, config.date_format) %></div>
+        <% } else { %>
+          <div class="hud-cell-main">暂无文章</div>
+          <div class="hud-mono hud-cell-sub">--</div>
         <% } %>
       </div>
-    </article>
-  </div>
-<% }) %>
+    </div>
+  </section>
 
-<%- partial('_partials/paginator') %>
+  <!-- 04 / 精选文章 -->
+  <% if (featured.length) { %>
+  <section class="hud-section" id="hud-featured">
+    <div class="hud-section-head">
+      <span class="hud-mono hud-section-index">04 /</span>
+      <h2 class="hud-section-title">精选文章</h2>
+      <span class="hud-mono hud-section-code">LATEST.ENTRIES</span>
+    </div>
+    <div class="hud-featured-grid">
+      <% featured.forEach(function (post, i) { %>
+        <article class="hud-panel hud-featured-card">
+          <div class="hud-mono hud-card-head">
+            <span class="hud-card-no">FEAT.<%= hudPad(i + 1, 2) %></span>
+            <span class="hud-card-date"><%= date(post.date, config.date_format) %></span>
+          </div>
+          <h3 class="hud-featured-title">
+            <a href="<%= url_for(post.path) %>"><%= hudShortTitle(post.title, 46) %></a>
+          </h3>
+          <p class="hud-featured-excerpt"><%= hudExcerpt(post, 76) %></p>
+          <div class="hud-mono hud-card-foot">
+            <span>[<%= hudCategory(post) %>]</span>
+            <span>~<%= hudMinutes(post) %> MIN</span>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+
+  <!-- 05 / 文章列表（调试日志） -->
+  <section class="hud-section" id="hud-logs">
+    <div class="hud-section-head">
+      <span class="hud-mono hud-section-index">05 /</span>
+      <h2 class="hud-section-title">文章列表</h2>
+      <span class="hud-mono hud-section-code">DEBUG.LOG</span>
+    </div>
+    <div class="hud-panel hud-log-shell">
+      <div class="hud-log-toolbar hud-mono">
+        <span>LOG.STREAM</span>
+        <span>COUNT=<%= page.posts.length %></span>
+        <span>PAGE=<%= hudPad(pageNo, 2) %></span>
+      </div>
+      <div class="hud-log-list">
+        <% var logIndex = 0; %>
+        <% page.posts.each(function (post) { var seq = hudPad((pageNo - 1) * perPage + (++logIndex), 3); %>
+          <article class="hud-log-row">
+            <div class="hud-log-line hud-mono">
+              <span class="hud-log-seq">[<%= seq %>]</span>
+              <time class="hud-log-date" datetime="<%= full_date(post.date, 'YYYY-MM-DD HH:mm') %>"><%= date(post.date, config.date_format) %></time>
+              <span class="hud-log-cat">[<%= hudCategory(post) %>]</span>
+              <a class="hud-log-title" href="<%= url_for(post.path) %>"><%= post.title %></a>
+              <span class="hud-log-rt">~<%= hudMinutes(post) %> min</span>
+            </div>
+            <p class="hud-log-excerpt"><%= hudExcerpt(post, 120) %></p>
+          </article>
+        <% }) %>
+      </div>
+    </div>
+    <%- partial('_partials/paginator') %>
+  </section>
+
+  <!-- 06 / 项目模块 -->
+  <section class="hud-section" id="hud-projects">
+    <div class="hud-section-head">
+      <span class="hud-mono hud-section-index">06 /</span>
+      <h2 class="hud-section-title">项目模块</h2>
+      <span class="hud-mono hud-section-code">PROJECT.MATRIX</span>
+    </div>
+    <div class="hud-project-grid">
+      <article class="hud-panel hud-project-card">
+        <div class="hud-mono hud-card-head">
+          <span class="hud-card-no">DIR.01</span>
+          <span class="hud-card-date">MEDICAL-EMBEDDED</span>
+        </div>
+        <h3 class="hud-project-title">医疗设备固件</h3>
+        <p class="hud-project-desc">面向医疗嵌入式软件的固件架构、错误码与故障隔离、看门狗安全设计与样机验证。</p>
+        <div class="hud-mono hud-project-tags">C / FreeRTOS / 故障隔离 / 单元测试</div>
+        <a class="hud-mono hud-project-link" href="<%= url_for('/about/') %>">查看能力说明 →</a>
+      </article>
+      <article class="hud-panel hud-project-card">
+        <div class="hud-mono hud-card-head">
+          <span class="hud-card-no">DIR.02</span>
+          <span class="hud-card-date">MCU-FIRMWARE</span>
+        </div>
+        <h3 class="hud-project-title">嵌入式 MCU 固件</h3>
+        <p class="hud-project-desc">STM32 / GD32 驱动与 PID 闭环控制，ESP32-S3 物联网通信、MQTT 与 OTA 升级。</p>
+        <div class="hud-mono hud-project-tags">I2C / SPI / UART / DMA / nanopb</div>
+        <a class="hud-mono hud-project-link" href="<%= url_for('/about/') %>">查看技术栈 →</a>
+      </article>
+      <article class="hud-panel hud-project-card">
+        <div class="hud-mono hud-card-head">
+          <span class="hud-card-no">DIR.03</span>
+          <span class="hud-card-date">WEB-SYSTEM</span>
+        </div>
+        <h3 class="hud-project-title">网页系统工程化</h3>
+        <p class="hud-project-desc">个人站点与博客基础设施：Hexo + Fluid 主题、GitHub Actions 自动部署与本地搜索。</p>
+        <div class="hud-mono hud-project-tags">Hexo / GitHub Actions / CI-CD</div>
+        <a class="hud-mono hud-project-link" href="<%= url_for('/2026/11/24/my-first-week-with-github-actions/') %>">查看部署记录 →</a>
+      </article>
+    </div>
+  </section>
+
+  <!-- 07 / 说说 / 动态 -->
+  <section class="hud-section" id="hud-talks">
+    <div class="hud-section-head">
+      <span class="hud-mono hud-section-index">07 /</span>
+      <h2 class="hud-section-title">说说 / 动态</h2>
+      <span class="hud-mono hud-section-code">ACTIVITY.FEED</span>
+    </div>
+    <div class="hud-panel hud-talk-shell">
+      <div class="hud-log-toolbar hud-mono">
+        <span>RECENT.RECORDS</span>
+        <span>SOURCE=POSTS</span>
+      </div>
+      <ul class="hud-talk-list">
+        <% allPosts.slice(0, 5).forEach(function (post, i) { %>
+          <li class="hud-talk-item">
+            <span class="hud-mono hud-talk-date"><%= date(post.date, config.date_format) %></span>
+            <span class="hud-mono hud-talk-seq"><%= hudPad(i + 1, 2) %></span>
+            <a class="hud-talk-text" href="<%= url_for(post.path) %>"><%= hudShortTitle(post.title, 60) %></a>
+            <span class="hud-mono hud-talk-cat">[<%= hudCategory(post) %>]</span>
+          </li>
+        <% }) %>
+      </ul>
+      <a class="hud-mono hud-talk-more" href="<%= url_for('/talks/') %>">进入说说页 →</a>
+    </div>
+  </section>
+
+  <!-- 08 / 统计数据 -->
+  <section class="hud-section" id="hud-stats">
+    <div class="hud-section-head">
+      <span class="hud-mono hud-section-index">08 /</span>
+      <h2 class="hud-section-title">统计数据</h2>
+      <span class="hud-mono hud-section-code">SITE.METRICS</span>
+    </div>
+    <div class="hud-stats-grid">
+      <div class="hud-panel hud-stat-card">
+        <span class="hud-mono hud-stat-label">POSTS / 文章数</span>
+        <span class="hud-mono hud-stat-value"><%= hudPad(postCount, 2) %></span>
+      </div>
+      <div class="hud-panel hud-stat-card">
+        <span class="hud-mono hud-stat-label">CATEGORIES / 分类数</span>
+        <span class="hud-mono hud-stat-value"><%= hudPad(categoryCount, 2) %></span>
+      </div>
+      <div class="hud-panel hud-stat-card">
+        <span class="hud-mono hud-stat-label">UPTIME / 运行天数</span>
+        <span class="hud-mono hud-stat-value"><%= uptimeDays %></span>
+        <span class="hud-mono hud-stat-sub">SINCE <%= date(firstDate, config.date_format) %></span>
+      </div>
+      <div class="hud-panel hud-stat-card">
+        <span class="hud-mono hud-stat-label">CHARS / 总字数</span>
+        <span class="hud-mono hud-stat-value"><%= totalChars %></span>
+        <span class="hud-mono hud-stat-sub">非空白字符</span>
+      </div>
+    </div>
+  </section>
+
+</div>
